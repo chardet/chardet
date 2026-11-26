@@ -87,7 +87,10 @@ order:
    come before it. A ``utf-7`` or
    ``hz-gb-2312`` label is ignored in every scanner, the PEP 263 cookie
    included, because both decoders can turn inert ASCII into tags; a
-   genuine stream in either is still found by the escape stage. A
+   genuine stream in either is still found by the escape stage. An
+   EBCDIC label is ignored in the ASCII scans for the UTF-16 reason,
+   EBCDIC markup not being readable as ASCII, and is honored only in the
+   EBCDIC scan. A
    declaration counts only if the declared encoding, or its Windows
    superset for
    Shift_JIS and EUC-KR, decodes the whole examined window, and it does
