@@ -69,6 +69,21 @@ _SELF_CONTRADICTING_LABELS = frozenset(
 # escape stage.
 _IGNORED_LABELS = frozenset({"utf-7", "hz"})
 
+# Labels no declaration read as ASCII can be naming.  The EBCDIC code
+# pages put a tag's letters and its ``<`` at different bytes, so markup
+# the ASCII scans could read was not written in one of them: the label
+# contradicts the tag it sits in, as a UTF-16 label does above.  They
+# have no WHATWG label either, so the prescan's ``get an encoding`` step
+# fails and the declaration is ignored.  Whole-window decoding cannot
+# catch this on its own, since five of the six map all 256 byte values.
+# A declaration in genuine EBCDIC markup is found by
+# :func:`_iter_ebcdic_declarations`, which decodes the head first, so
+# only the ASCII scans refuse these names.  Taken from the registry's
+# MAINFRAME era, the same fact that scan tests.
+_ASCII_INCOMPATIBLE_LABELS: frozenset[str] = frozenset(
+    name for name, info in REGISTRY.items() if info.era & EncodingEra.MAINFRAME
+)
+
 # A tag scan stops at the next ``<`` as well as at ``>``.  A tag that never
 # closes is not a declaration either way, but with ``[^>]`` every unclosed
 # ``<meta`` ran to the end of the head before failing, and a head made of
@@ -220,7 +235,7 @@ def _pep263_encoding(raw_name: str) -> str | None:
     ):
         return "iso8859-1"
     encoding = lookup_encoding(raw_name)
-    if encoding in _IGNORED_LABELS:
+    if encoding in _IGNORED_LABELS or encoding in _ASCII_INCOMPATIBLE_LABELS:
         return None
     return encoding
 
@@ -292,7 +307,7 @@ def _markup_encoding(raw_name: str) -> str | None:
     encoding = lookup_encoding(raw_name)
     if encoding in _SELF_CONTRADICTING_LABELS:
         return "utf-8"
-    if encoding in _IGNORED_LABELS:
+    if encoding in _IGNORED_LABELS or encoding in _ASCII_INCOMPATIBLE_LABELS:
         return None
     return encoding
 
@@ -366,8 +381,11 @@ def iter_declarations(data: bytes) -> Iterator[Declaration]:
     WHATWG prescan, since a declaration found in ASCII bytes cannot be
     describing UTF-16 text.  A ``utf-7`` or ``hz-gb-2312`` label resolves
     to ``None`` in every scanner, the PEP 263 cookie included, since the
-    prescan never decodes a page under either.  A label that is not ASCII
-    is skipped.
+    prescan never decodes a page under either.  An EBCDIC label resolves
+    to ``None`` in the ASCII scans for the UTF-16 reason, since EBCDIC
+    markup cannot be read as ASCII either; the EBCDIC scan is where those
+    names belong and still yields them.  A label that is not ASCII is
+    skipped.
 
     This is parsing only: nothing here decodes the window, so whether a
     declaration is believable is left to :func:`detect_markup_charset`.
