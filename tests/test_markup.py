@@ -15,7 +15,7 @@ from chardet.pipeline.markup import (
     detect_markup_charset,
     iter_declarations,
 )
-from chardet.registry import REGISTRY, EncodingInfo
+from chardet.registry import REGISTRY, EncodingInfo, lookup_encoding
 
 #: See the note in tests/test_confusion.py: mypyc resolves a compiled
 #: module's calls to functions imported into it at compile time, so patching
@@ -100,6 +100,53 @@ def test_attribute_value_meta_does_not_pick_the_encoding():
         b'<script>var q = "\x83\\"; alert(1)//";</script></body></html>'
     )
     assert detect(page)["encoding"] != "SHIFT_JIS"
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        b'<meta name="description" content="<meta charset=shift_jis>">',
+        b"<meta name='description' content='<meta charset=shift_jis>'>",
+        # The description's own > closes the meta for a scan that ignores quotes.
+        b'<meta name="description" content="<meta charset=shift_jis ">',
+        b'<meta property="og:description" content="1 > 0 <meta charset=shift_jis>">',
+    ],
+)
+def test_meta_inside_a_meta_attribute_value_is_not_a_declaration(tag: bytes):
+    """A meta tag's own quoted values are stepped over like any other tag's.
+
+    A description meta's content is user input on most sites.  A scan
+    that cut the tag at the first ``<`` or ``>`` resumed inside that
+    content and read it as tags.
+    """
+    assert _declarations(b"<html><head>" + tag + b"</head></html>") == []
+    data = b"<html><head>" + tag + b'<meta charset="iso-8859-1">' + _LATIN1_TEXT
+    assert _declarations(data) == _html("iso8859-1")
+
+
+def test_meta_attribute_value_does_not_pick_the_encoding():
+    """A string escaped for windows-1252 stays escaped under the answer."""
+    page = (
+        b'<html><head><meta name="description" content="<meta charset=shift_jis>">'
+        b'<meta charset="windows-1252"></head><body>'
+        b'<script>var q = "\x83\\"; alert(1)//";</script></body></html>'
+    )
+    assert detect(page)["encoding"] == "Windows-1252"
+
+
+def test_a_quote_inside_a_meta_value_does_not_hide_a_later_declaration():
+    """Resuming inside a cut meta let its value open a quote that ran on."""
+    data = (
+        b'<html><head><meta name="description" content="<a b=\'">'
+        b"<meta charset='iso-8859-1'>" + _LATIN1_TEXT
+    )
+    assert _declarations(data) == _html("iso8859-1")
+
+
+def test_charset_after_a_quoted_value_holding_a_closing_bracket():
+    """The ``>`` inside a quoted value does not end the meta tag."""
+    data = b'<meta content="a > b" name="description" charset="iso-8859-1">'
+    assert _declarations(data + _LATIN1_TEXT) == _html("iso8859-1")
 
 
 def test_unquoted_equals_does_not_open_a_value():
@@ -440,6 +487,96 @@ def test_utf7_and_hz_labels_are_ignored(label: bytes, body: bytes):
     source = b"# -*- coding: " + label + b" -*-\ns = '" + body + b"'\n"
     assert _declarations(source) == [Declaration(None, "text/x-python")]
     assert detect(source)["encoding"] == "ascii"
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        b"cp037",
+        b"IBM037",
+        b"ebcdic-cp-us",
+        b"cp500",
+        b"cp875",
+        b"cp1026",
+        b"cp273",
+        b"cp424",
+    ],
+)
+def test_ebcdic_label_in_ascii_markup_is_ignored(label: bytes):
+    """An EBCDIC label found in ASCII bytes cannot be right either.
+
+    EBCDIC markup puts a tag's letters and its ``<`` at bytes no ASCII
+    scan reads as a tag, so a declaration these scans could read was not
+    written in an EBCDIC document.  The whole-window decode does not
+    notice, five of the six code pages mapping all 256 byte values, so
+    the label was an answer at 0.95 for any ASCII-compatible document.
+    """
+    body = b"<p>plain ascii prose, nothing more than that</p>"
+    page = b'<html><head><meta charset="' + label + b'"></head><body>' + body
+    assert _declarations(page) == _html(None)
+    assert detect(page)["encoding"] == "ascii"
+
+    xml = b'<?xml version="1.0" encoding="' + label + b'"?><a>ascii</a>'
+    assert _declarations(xml) == [Declaration(None, "text/xml")]
+    assert detect(xml)["encoding"] == "ascii"
+
+    # The PEP 263 scanner resolves its cookie separately; same rule.
+    source = b"# -*- coding: " + label + b" -*-\nprint('ascii')\n"
+    assert _declarations(source) == [Declaration(None, "text/x-python")]
+    assert detect(source)["encoding"] == "ascii"
+
+    # The same label in EBCDIC markup is still a declaration: that scan
+    # decodes the head first, so the label and its tag agree.
+    ebcdic = (
+        "<meta charset=" + label.decode() + ">"
+        "<p>hello there dear reader of mainframe pages</p>"
+    ).encode("cp037")
+    assert _declarations(ebcdic) == _html(lookup_encoding(label.decode()))
+
+
+def test_ascii_scans_refuse_every_ascii_incompatible_encoding():
+    """The two contradiction sets cover the registry, now and later.
+
+    An encoding that cannot read ``<meta charset=...>`` as ASCII cannot
+    be what an ASCII scan found, so a new one in the registry that is
+    listed in neither set would reopen the hole.
+    """
+    probe = b'<meta charset="x">\n<?xml encoding="x"?>\n# -*- coding: x -*-'
+    incompatible = set()
+    for name in REGISTRY:
+        try:
+            readable = probe.decode(name) == probe.decode("ascii")
+        except UnicodeDecodeError:
+            readable = False
+        if not readable:
+            incompatible.add(name)
+    assert incompatible == (
+        markup_mod._ASCII_INCOMPATIBLE_LABELS | markup_mod._SELF_CONTRADICTING_LABELS
+    )
+
+
+def test_ebcdic_label_in_ascii_markup_cannot_manufacture_markup():
+    """The EBCDIC answer read a script element out of bytes without one.
+
+    The declaration was the only thing naming the encoding: strip it and
+    the page ranks as a Latin single-byte encoding, whose reading holds
+    no tag.
+    """
+    payload = "<script>alert(1)</script>"
+    prose = (
+        b"<p>Thanks for reading this week's report. Nothing unusual to see here,"
+        b" and no markup of any kind hides in the bytes of the paragraph"
+        b" below.</p>\n"
+    )
+    body = prose + b"<p>" + payload.encode("cp1140") + b"</p>\n" + prose
+    page = b'<html><head><meta charset="cp037"></head><body>' + body
+    assert b"<script" not in page
+    assert payload in page.decode("cp1140")
+
+    assert _declarations(page) == _html(None)
+    result = detect(page)
+    assert result["encoding"] == "ISO-8859-1"
+    assert payload not in page.decode(result["encoding"])
 
 
 def test_x_user_defined_reads_as_windows_1252():

@@ -310,14 +310,40 @@ Unreleased
   `#432 <https://github.com/chardet/chardet/issues/432>`_,
   `#433 <https://github.com/chardet/chardet/pull/433>`_,
   `#443 <https://github.com/chardet/chardet/pull/443>`_)
+- ``chardetect`` accepts ``-`` for stdin again, as chardet 6 did, so
+  piped input can be mixed with files, as in
+  ``cat a.txt | chardetect b.csv -``.  Since 7.0.0 it had tried to
+  open a file named ``-``.  Use ``./-`` for a file that is really
+  named that.
+  (`Aschenbath <https://github.com/Aschenbath>`_,
+  `#457 <https://github.com/chardet/chardet/pull/457>`_)
+- A ``<`` or ``>`` inside a ``<meta>`` tag's quoted attribute value no
+  longer ends the tag.  A page with
+  ``<meta name="description" content="<meta charset=shift_jis>">``
+  ahead of its real declaration used to come back as SHIFT_JIS at
+  0.95.  A tag also has to be named exactly ``meta`` now, so
+  ``<meta-data charset=...>`` is not a declaration.
+  (`Samin061 <https://github.com/Samin061>`_,
+  `#456 <https://github.com/chardet/chardet/pull/456>`_)
 
 **Documentation:**
 
 - The benchmark and accuracy numbers in the docs and README are
-  current for this release's code and test data.
+  current for this release's code and test data, and every row of the
+  historical table was re-measured on the current test suite.
   (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#446 <https://github.com/chardet/chardet/pull/446>`_,
   `#451 <https://github.com/chardet/chardet/pull/451>`_)
+- The speed comparisons against charset-normalizer and cchardet were
+  too favorable to chardet and are corrected.
+  ``scripts/compare_detectors.py`` timed several detectors at once,
+  which slowed each by about 13%, and reused cached results for the
+  others while chardet was timed alone.  Timed one at a time, chardet
+  is 1.5x faster than charset-normalizer in aggregate, not 1.7x, and
+  cchardet is about 10% faster than chardet in aggregate, not level
+  with it.  The script now times one detector at a time.  Accuracy
+  numbers were not affected.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude)
 
 **Build:**
 

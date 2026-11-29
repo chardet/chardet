@@ -79,15 +79,18 @@ order:
    ``# -*- coding: ... -*-`` cookies in the first two lines of Python
    source, where line 2 counts only when line 1 is blank or a comment.
    Markup declarations are read the way the WHATWG prescan reads them:
-   comments are skipped, a ``<meta`` inside another tag's quoted
-   attribute value is not a tag, a UTF-16 label found in ASCII
+   comments are skipped, a ``<meta`` inside a tag's quoted attribute
+   value (another meta's included) is not a tag, a UTF-16 label found in ASCII
    bytes is read as UTF-8, and ``x-user-defined`` means
    Windows-1252. An XML declaration counts only at the start of the
    document, where a byte order mark, whitespace, and comments may
    come before it. A ``utf-7`` or
    ``hz-gb-2312`` label is ignored in every scanner, the PEP 263 cookie
    included, because both decoders can turn inert ASCII into tags; a
-   genuine stream in either is still found by the escape stage. A
+   genuine stream in either is still found by the escape stage. An
+   EBCDIC label is ignored in the ASCII scans for the UTF-16 reason,
+   EBCDIC markup not being readable as ASCII, and is honored only in the
+   EBCDIC scan. A
    declaration counts only if the declared encoding, or its Windows
    superset for
    Shift_JIS and EUC-KR, decodes the whole examined window, and it does
