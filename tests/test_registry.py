@@ -339,6 +339,18 @@ def test_lookup_encoding_codecs_fallback():
     assert lookup_encoding("latin_1") == "iso8859-1"
 
 
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("euc_jp", "euc_jis_2004"),
+        ("EUC_JP", "euc_jis_2004"),
+        ("iso2022_jp", "iso2022_jp_2"),
+    ],
+)
+def test_lookup_encoding_python_codec_name(label: str, expected: str):
+    assert lookup_encoding(label) == expected
+
+
 def test_lookup_encoding_unknown_codec():
     """lookup_encoding returns None for unknown names."""
     assert lookup_encoding("no_such_codec_xyz") is None

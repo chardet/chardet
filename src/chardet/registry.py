@@ -1048,6 +1048,14 @@ _STDLIB_CODEC_NAMES: frozenset[str] = frozenset(
     )
 )
 
+_COMPACT_NAMES: dict[str, EncodingName] = {}
+for _entry in _REGISTRY_ENTRIES:
+    for _name in (_entry.name, *_entry.aliases):
+        _COMPACT_NAMES.setdefault(
+            _name.lower().replace("_", "").replace("-", ""), _entry.name
+        )
+del _entry, _name
+
 
 # Bounded because *name* comes from untrusted markup (``<meta charset>``,
 # ``<?xml encoding>``) and the set of distinct spellings is unbounded.  1024
@@ -1068,6 +1076,9 @@ def lookup_encoding(name: str) -> EncodingName | None:
         for alias in entry.aliases:
             if alias.lower() == lowered:
                 return entry.name
+    canonical = _COMPACT_NAMES.get(lowered.replace("_", "").replace("-", ""))
+    if canonical is not None:
+        return canonical
     # Fallback: resolve through Python's codec registry, which is only asked
     # about names it can answer (see _STDLIB_CODEC_NAMES).  The search
     # function tries a dotted name both as is and with the dots folded.
