@@ -9,7 +9,9 @@ with ``pytest -m benchmark``.
 from __future__ import annotations
 
 import statistics
+import sys
 import time
+import types
 from collections.abc import Callable
 from pathlib import Path
 
@@ -91,6 +93,17 @@ def _median_time(func: Callable[[], object], n: int) -> float:
     return statistics.median(times)
 
 
+def _python_tracer_active() -> bool:
+    """Whether a trace function written in Python is watching this thread.
+
+    coverage.py falls back to one where its C tracer is not built, which
+    is the case on free-threaded 3.13.  A C tracer or ``sys.monitoring``
+    costs every line about the same small amount; a Python one costs
+    about 20x, and only on lines of Python.
+    """
+    return isinstance(sys.gettrace(), (types.FunctionType, types.MethodType))
+
+
 def _clear_all_caches():
     """Clear all functools.cache-decorated functions to simulate cold start."""
     _load_models_data.cache_clear()
@@ -157,6 +170,14 @@ _MIN_SPEEDUP = 2.5 if _HAS_MYPYC else 1.5
     ids=["BOM", "UTF-16", "Escape", "Markup", "ASCII", "UTF-8"],
 )
 def test_ratio_fast_vs_statistical(label: str, fast_data: bytes):
+    # Under a Python tracer the ratio compares how many lines of Python
+    # each path runs, not how long it takes.  Work done in C is invisible
+    # to the tracer, so moving the bigram counting into C cut the traced
+    # statistical time from 15.9 ms to 3.9 ms and took the UTF-16 ratio
+    # from 3.2x to 1.1x, with both paths faster than before.  Untraced,
+    # that same change measured 3.1x to 2.4x.
+    if _python_tracer_active():
+        pytest.skip("a Python tracer is active, so the ratio does not measure speed")
     fast = _median_time(lambda: chardet.detect(fast_data), _ITERS_RATIO)
     slow = _median_time(lambda: chardet.detect(_STATISTICAL_RATIO_DATA), _ITERS_RATIO)
     ratio = slow / fast
