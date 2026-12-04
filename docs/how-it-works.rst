@@ -82,7 +82,10 @@ order:
    comments are skipped, a ``<meta`` inside a tag's quoted attribute
    value (another meta's included) is not a tag, a UTF-16 label found in ASCII
    bytes is read as UTF-8, and ``x-user-defined`` means
-   Windows-1252. An XML declaration counts only at the start of the
+   Windows-1252. A doctype, a bogus comment, a processing instruction,
+   and an XML ``<![CDATA[ ]]>`` section are stepped over as far as their
+   first ``>``, so a ``<meta charset>`` written inside one is text, not a
+   declaration. An XML declaration counts only at the start of the
    document, where a byte order mark, whitespace, and comments may
    come before it. A ``utf-7`` or
    ``hz-gb-2312`` label is ignored in every scanner, the PEP 263 cookie

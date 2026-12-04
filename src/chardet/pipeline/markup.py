@@ -116,8 +116,24 @@ _META_TAG_RE = re.compile(rb"<meta\b", re.IGNORECASE)
 # stays linear and never resumes inside a tag it could not finish; outside
 # a quoted value, ``<`` still ends the tag.  A meta is told from its name
 # (group 1) and counts only when its ``>`` is there (group 3).
+#
+# The first branch is the prescan's other skip: a ``<`` followed by ``!``,
+# ``?``, or a ``/`` that no letter follows opens no element, and the
+# prescan steps to the first ``>`` after it without reading what is in
+# between.  Such a span is a doctype, an internal DTD subset, a bogus
+# comment, a processing instruction, or -- in XML -- a ``<![CDATA[ ]]>``
+# section, whose content is character data that a feed or a template
+# routinely fills with user input.  A ``<meta charset>`` written there is
+# text, not a declaration.  Unlike the tag branch this one runs through a
+# ``<``, as the prescan does, and its ``>`` is optional so it cannot fail
+# and backtrack over the span: a head of unclosed ``<!`` would otherwise
+# cost a thousand times a normal one, the same trap ``[^<>]`` avoids
+# above.  Neither spelling can hide a real declaration, since the span
+# stops at the first ``>`` and a meta without its own ``>`` is no
+# declaration either.
 _TAG_RE = re.compile(
-    rb"""<(/?[a-z][^\s/<>=]*)((?:[^<>=]+|=\s*(?:"[^"]*"|'[^']*')?)*)(>?)""",
+    rb"""<(?:[!?]|/(?![a-z]))[^>]*>?"""
+    rb"""|<(/?[a-z][^\s/<>=]*)((?:[^<>=]+|=\s*(?:"[^"]*"|'[^']*')?)*)(>?)""",
     re.IGNORECASE,
 )
 # DOTALL so a quoted value may span lines.
@@ -334,7 +350,9 @@ def _iter_html_charsets(head: bytes) -> Iterator[bytes]:
     ``charset`` parameter of an ``http-equiv="content-type"`` tag.
     ``name="content-type"`` is wrong by the spec but common enough in the
     wild that it counts too.  A ``<meta`` inside a tag's quoted attribute
-    value, another meta's included, is not a tag at all.
+    value, another meta's included, is not a tag at all, and neither is
+    one inside a ``<!``, ``<?``, or ``</``-without-a-letter span, which
+    the prescan steps over whole.
     """
     # Walking every tag costs far more than finding ``<meta``, so a head
     # with no meta tag skips the walk, and a page whose declaration comes
@@ -342,7 +360,8 @@ def _iter_html_charsets(head: bytes) -> Iterator[bytes]:
     if _META_TAG_RE.search(head) is None:
         return
     for tag in _TAG_RE.finditer(head):
-        if tag.group(1).lower() != b"meta" or not tag.group(3):
+        name = tag.group(1)
+        if name is None or name.lower() != b"meta" or not tag.group(3):
             continue
         attrs = _meta_attributes(tag.group(2))
         charset = attrs.get(b"charset")

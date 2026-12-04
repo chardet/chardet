@@ -149,6 +149,71 @@ def test_charset_after_a_quoted_value_holding_a_closing_bracket():
     assert _declarations(data + _LATIN1_TEXT) == _html("iso8859-1")
 
 
+@pytest.mark.parametrize(
+    "span",
+    [
+        b"<![CDATA[<meta charset=shift_jis>]]>",
+        b'<!DOCTYPE html PUBLIC "<meta charset=shift_jis>">',
+        b'<!DOCTYPE html [ <!ENTITY x "<meta charset=shift_jis>"> ]>',
+        b"<!a bogus comment <meta charset=shift_jis> ends here>",
+        b'<?xml-stylesheet href="a.xsl?q=<meta charset=shift_jis>"?>',
+        b"</ <meta charset=shift_jis>>",
+    ],
+)
+def test_meta_inside_a_skipped_span_is_not_a_declaration(span: bytes):
+    """The prescan steps from ``<!``, ``<?``, or a bare ``</`` to the next ``>``.
+
+    A doctype, an internal DTD subset, a bogus comment, a processing
+    instruction, and an XML ``<![CDATA[ ]]>`` section are all skipped
+    whole, so nothing inside one is a tag.  CDATA in particular carries
+    character data that feeds and templates fill with user input.
+    """
+    assert _declarations(b"<html><head>" + span + b"</head></html>") == []
+    data = b"<html><head>" + span + b'<meta charset="iso-8859-1">' + _LATIN1_TEXT
+    assert _declarations(data) == _html("iso8859-1")
+
+
+def test_meta_in_a_cdata_section_does_not_pick_the_encoding():
+    """A string escaped for windows-1252 stays escaped under the answer."""
+    page = (
+        b"<html><head><p><![CDATA[<meta charset=shift_jis>]]></p>"
+        b'<meta charset="windows-1252"></head><body>'
+        b'<script>var q = "\x83\\"; alert(1)//";</script></body></html>'
+    )
+    assert detect(page)["encoding"] == "Windows-1252"
+
+
+@pytest.mark.parametrize(
+    "span",
+    [
+        b"<!DOCTYPE html>",
+        b"<!-->",
+        b"<![CDATA[plain text]]>",
+        b"<?xml-stylesheet href='a.xsl'?>",
+        b"</>",
+    ],
+)
+def test_a_skipped_span_does_not_hide_a_later_declaration(span: bytes):
+    """The span ends at its own ``>``; the declaration after it still counts."""
+    data = span + b'<meta charset="iso-8859-1">' + _LATIN1_TEXT
+    assert _declarations(data) == _html("iso8859-1")
+
+
+def test_skipped_span_scan_is_linear_in_an_unclosed_run() -> None:
+    """A head of ``<!`` that never closes must not backtrack quadratically.
+
+    Spelling the span ``<!...>`` with a required ``>`` makes the engine
+    retry every length of the run from each ``<``, which is quadratic in
+    the head (4 KiB of ``<!`` cost a thousand times a normal head).  The
+    ``>`` is optional instead, which cannot fail.  The budget is far above
+    the linear cost and still catches a relapse.
+    """
+    head = b"<!" * (markup_mod._SCAN_LIMIT // 2)
+    start = time.perf_counter()
+    assert _declarations(head + b"<meta") == []
+    assert time.perf_counter() - start < 1.0
+
+
 def test_unquoted_equals_does_not_open_a_value():
     """A quote opens a value only right after ``=``, as in the prescan."""
     data = b'<a b"c><meta charset="iso-8859-1">' + _LATIN1_TEXT
