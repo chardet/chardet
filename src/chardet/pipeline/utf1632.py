@@ -72,8 +72,21 @@ _MIN_PRINTABLE_FRACTION = 0.7
 _NULL_SEPARATOR_MAX_FRACTION = 0.75
 
 # ASCII_TEXT_BYTES plus the null byte — used by the null-separator guard
-# to check whether non-null bytes are all printable ASCII.
+# to check whether non-null bytes are printable ASCII.
 _NULL_SEPARATOR_ALLOWED: bytes = b"\x00" + ASCII_TEXT_BYTES
+
+# How much of the sample the null-separator guard lets be bytes other than
+# a null or printable ASCII.  Record streams are ASCII, but a field in one
+# need not be: a UTF-8 filename in a ``find -print0`` list, a latin-1 name
+# in a fixed-width export, a stray control byte.  Demanding none at all
+# made a single such byte anywhere in the sample disqualify the whole
+# stream from the guard and read it as UTF-16 instead.  Genuine UTF-16
+# with a null fraction low enough to reach the guard is *made* of
+# non-ASCII characters, so its share of these bytes is not a handful but a
+# steady fraction of the window: 25-50% for the non-Latin scripts, and the
+# lowest in the test corpus is 4.9%, a box-drawing document whose frame
+# characters put a printable byte in both halves of most code units.
+_NULL_SEPARATOR_MAX_FOREIGN_FRACTION = 0.02
 
 
 def _is_null_separator_pattern(data: bytes, null_frac: float) -> bool:
@@ -86,14 +99,18 @@ def _is_null_separator_pattern(data: bytes, null_frac: float) -> bool:
 
     Checks two conditions:
     1. The positional null fraction is below ``_NULL_SEPARATOR_MAX_FRACTION``
-    2. Every non-null byte is printable ASCII or common whitespace
+    2. Bytes other than nulls and printable ASCII or common whitespace are
+       at most ``_NULL_SEPARATOR_MAX_FOREIGN_FRACTION`` of the sample
 
     When both conditions are met, the nulls are likely field separators
     (e.g. ``find -print0``), not UTF-16 encoding artifacts.
     """
     if null_frac >= _NULL_SEPARATOR_MAX_FRACTION:
         return False
-    return not data.translate(None, _NULL_SEPARATOR_ALLOWED)
+    # The deletion leaves only the bytes that are neither, so the result is
+    # a few bytes rather than a copy of the sample.
+    foreign = len(data.translate(None, _NULL_SEPARATOR_ALLOWED))
+    return foreign <= _NULL_SEPARATOR_MAX_FOREIGN_FRACTION * len(data)
 
 
 def detect_utf1632_patterns(data: bytes) -> DetectionResult | None:

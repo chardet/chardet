@@ -7,11 +7,18 @@ import pytest
 
 import chardet
 from chardet._utils import decodes_without_error
-from chardet.pipeline import DETERMINISTIC_CONFIDENCE, DetectionResult
+from chardet.pipeline import (
+    ASCII_TEXT_BYTES,
+    DETERMINISTIC_CONFIDENCE,
+    DetectionResult,
+)
 from chardet.pipeline import utf1632 as utf1632_mod
 from chardet.pipeline.utf1632 import (
     _MIN_BYTES_UTF16,
+    _NULL_SEPARATOR_MAX_FOREIGN_FRACTION,
+    _NULL_SEPARATOR_MAX_FRACTION,
     _SAMPLE_SIZE,
+    _is_null_separator_pattern,
     _looks_like_text,
     _text_quality,
     detect_utf1632_patterns,
@@ -691,6 +698,95 @@ def test_null_separated_paths_not_utf16() -> None:
     )
     result = detect_utf1632_patterns(data)
     assert result is None
+
+
+# The data of test_null_separated_paths_not_utf16, with one path that is not
+# plain ASCII: a UTF-8 name, a latin-1 name, and an escape byte from a
+# terminal-coloured listing.  Any one of them used to disqualify the whole
+# sample from the guard, so the stream read as UTF-16-LE at 0.95 with the
+# path bytes decoding to CJK ideographs.
+_PRINT0_PATHS = (
+    b"/home/user/documents/report.txt\x00"
+    b"/home/user/documents/notes.txt\x00"
+    b"/home/user/downloads/image.png\x00"
+    b"/home/user/music/song.mp3\x00"
+) * 4
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "/home/user/musique/caf\u00e9.mp3\x00".encode(),
+        b"/home/user/musique/caf\xe9.mp3\x00",
+        b"/home/user/music/\x1b[01;32msong.mp3\x1b[0m\x00",
+    ],
+    ids=["utf-8-name", "latin-1-name", "escape-sequence"],
+)
+def test_null_separated_paths_with_one_foreign_byte_not_utf16(tail: bytes) -> None:
+    """One non-ASCII path in a ``find -print0`` list is still not UTF-16."""
+    data = _PRINT0_PATHS + tail
+    assert detect_utf1632_patterns(data) is None
+    assert chardet.detect(data)["encoding"] not in ("utf-16-le", "utf-16-be")
+
+
+def test_null_separated_paths_with_utf8_name_read_as_utf8() -> None:
+    """The UTF-8 name decides the answer once the stream is not UTF-16."""
+    data = _PRINT0_PATHS + "/home/user/musique/caf\u00e9.mp3\x00".encode()
+    assert chardet.detect(data)["encoding"] == "utf-8"
+
+
+def test_fixed_width_null_terminated_records_with_a_latin1_field() -> None:
+    """Fixed-width records put every null in one parity; still not UTF-16."""
+    rows = [b"ACCT-%05d  Jane Smith" % i for i in range(60)]
+    rows[7] = b"ACCT-00007  Jos\xe9 Garc\xeda"
+    data = b"".join(row[:31].ljust(31) + b"\x00" for row in rows)
+    assert detect_utf1632_patterns(data) is None
+    assert chardet.detect(data)["encoding"] not in ("utf-16-le", "utf-16-be")
+
+
+# A boxed report: nearly half the characters are box-drawing and shade
+# blocks, so the dominant parity carries a null in about 68% of the units,
+# inside the separator guard's range, while 9.5% of the sample is bytes
+# that are neither a null nor printable ASCII (U+2502 and U+2591 put 0x02
+# and 0x91 in the low half of their units).  Mirrors a corpus file; the
+# guard must not read it as a record stream.
+_BOXED_LINE = (
+    "\u2502 Daily report for the night shift crew  " + "\u2591" * 10 + " \u2502\n"
+)
+_BOXED_REPORT = (
+    "\u250c"
+    + "\u2500" * 50
+    + "\u2510\n"
+    + _BOXED_LINE * 12
+    + "\u2514"
+    + "\u2500" * 50
+    + "\u2518\n"
+)
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-be", "utf-16-le"])
+def test_utf16_box_drawing_report_still_detected(encoding: str) -> None:
+    """Genuine UTF-16 whose non-null bytes are not all ASCII stays UTF-16."""
+    data = _BOXED_REPORT.encode(encoding)
+    # Preconditions: the dominant parity is inside the guard's range, and
+    # the sample holds more non-ASCII bytes than the guard tolerates.
+    units = len(data) // 2
+    nulls = data[0 if encoding.endswith("be") else 1 :: 2].count(0) / units
+    foreign = len(data.translate(None, b"\x00" + ASCII_TEXT_BYTES)) / len(data)
+    assert 0.03 <= nulls < _NULL_SEPARATOR_MAX_FRACTION
+    assert foreign > _NULL_SEPARATOR_MAX_FOREIGN_FRACTION
+    result = detect_utf1632_patterns(data)
+    assert result is not None
+    assert result.encoding == encoding
+
+
+def test_null_separator_foreign_tolerance_is_bounded() -> None:
+    """The guard tolerates a sliver of non-ASCII bytes, not a steady share."""
+    records = b"abcdefghijklmno\x00" * 16
+    sliver = records[:-5] + b"\xe9\xe9\xe9\xe9\x00"
+    assert _is_null_separator_pattern(sliver, 0.0625)
+    steady = bytes(0xE9 if i % 16 in (5, 10) else b for i, b in enumerate(records))
+    assert not _is_null_separator_pattern(steady, 0.0625)
 
 
 def test_real_utf16_be_still_detected() -> None:
