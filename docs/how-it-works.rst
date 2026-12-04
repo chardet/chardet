@@ -95,7 +95,12 @@ order:
    superset for
    Shift_JIS and EUC-KR, decodes the whole examined window, and it does
    not override data that is valid multi-byte UTF-8, which is reported
-   as UTF-8 with the markup MIME type.
+   as UTF-8 with the markup MIME type. The superset is reported in the
+   declared encoding's place when the window holds a byte below 0x80 the
+   two read as different characters: CPython's ``shift_jis_2004`` keeps
+   JIS X 0201 Roman, where 0x5C is a yen sign and 0x7E an overline, while
+   the Shift_JIS a ``shift_jis`` label names returns both as the ASCII
+   characters they are.
 
 7. **ASCII Check** — If every byte is printable ASCII, tab, newline, or
    carriage return, returns ``ascii`` at confidence 1.0. Sparse null

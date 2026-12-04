@@ -929,6 +929,63 @@ _SJIS_X0213 = _SJIS_TEXT + "〖".encode("shift_jis_2004")
 _XML_SJIS = b'<?xml version="1.0" encoding="shift_jis"?>'
 
 
+def test_ascii_divergence_is_what_the_codecs_report():
+    """The promotion table's divergent bytes come from the codecs themselves.
+
+    ``shift_jis_2004`` keeps JIS X 0201 Roman in the single-byte range, so
+    it reads 0x5C and 0x7E as a yen sign and an overline; ``euc_kr`` and
+    ``cp949`` agree on all 128.  Pinned so a registry or codec change
+    cannot leave the table stale.
+    """
+    for name, promotion in markup_mod._MARKUP_SUPERSET_PROMOTIONS.items():
+        expected = tuple(
+            bytes((value,))
+            for value in range(0x80)
+            if bytes((value,)).decode(name)
+            != bytes((value,)).decode(promotion.superset)
+        )
+        assert promotion.ascii_divergent == expected
+
+
+@pytest.mark.parametrize("divergent", [b"\\", b"~"], ids=["backslash", "tilde"])
+def test_promote_when_the_two_names_disagree_about_ascii(divergent: bytes):
+    """A byte the declared codec and its superset read differently promotes."""
+    data = _XML_SJIS + _SJIS_TEXT + divergent
+    assert detect_markup_charset(data, _ALL) == DetectionResult(
+        "cp932", 0.95, None, "text/xml"
+    )
+
+
+def test_no_ascii_promotion_when_the_superset_cannot_decode():
+    """A JIS X 0213 page keeps the declared name even with a backslash in it."""
+    result = detect_markup_charset(_XML_SJIS + _SJIS_X0213 + b"\\", _ALL)
+    assert result is not None
+    assert result.encoding == "shift_jis_2004"
+
+
+def test_declared_shift_jis_page_keeps_its_ascii_backslashes():
+    """Both names ``detect`` can report read 0x5C as a backslash.
+
+    A server escapes a quote inside a JavaScript string literal with an
+    ASCII backslash.  Decoded under ``shift_jis_2004`` that byte becomes a
+    yen sign, the escape is gone, and the quote closes the literal early.
+    """
+    data = (
+        b'<meta charset="Shift_JIS">'
+        + _SJIS_TEXT
+        + b'<script>var s = "a\\"b";</script>'
+    )
+    names = [
+        detect(data)["encoding"],
+        detect(data, compat_names=False)["encoding"],
+    ]
+    for name in names:
+        assert isinstance(name, str)
+        text = data.decode(name)
+        assert '"a\\"b"' in text
+        assert "¥" not in text
+
+
 def test_promote_when_reported_codec_cannot_decode():
     """Declared Shift_JIS with CP932 NEC extensions promotes to cp932.
 
@@ -1147,12 +1204,13 @@ def test_repeated_declaration_decodes_the_window_once(
 def test_promotion_table_derives_from_the_registry():
     """The registry's CJK superset pairs reproduce the old hand-written table.
 
-    Each value is (codec the reported name resolves to, superset).  The
-    ISO/Windows pairs stay out: markup promotion was never about them.
+    Each value is (codec the reported name resolves to, superset, bytes
+    below 0x80 the two read as different characters).  The ISO/Windows
+    pairs stay out: markup promotion was never about them.
     """
     assert markup_mod._MARKUP_SUPERSET_PROMOTIONS == {
-        "shift_jis_2004": ("shift_jis", "cp932"),
-        "euc_kr": ("euc_kr", "cp949"),
+        "shift_jis_2004": ("shift_jis", "cp932", (b"\\", b"~")),
+        "euc_kr": ("euc_kr", "cp949", ()),
     }
 
 
