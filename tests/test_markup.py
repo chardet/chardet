@@ -457,6 +457,38 @@ def test_utf16_label_in_ascii_markup_reads_as_utf8(label: bytes):
 
 
 @pytest.mark.parametrize(
+    "label",
+    [b"utf-16", b"utf-16-le", b"UTF-16BE", b"utf-32", b"utf_32_le", b"utf-32be"],
+)
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"print('hello')\n",
+        # One byte longer, so each label gets an odd-length file too, which
+        # no UTF-16 or UTF-32 reading decodes at all.
+        b"print('hello!')\n",
+        "s = 'привет'\n".encode("cp1251"),
+    ],
+)
+def test_utf16_pep263_cookie_is_ignored(label: bytes, body: bytes):
+    """A UTF-16 or UTF-32 coding cookie read as ASCII cannot be right.
+
+    The cookie's own bytes are single-byte text, so the file is not in the
+    encoding it names (Python refuses to compile it).  The tolerant decode
+    let any such file through as UTF-16-LE/BE at 0.95: mojibake when the
+    length was even, and a ``UnicodeDecodeError`` in the caller's own
+    ``data.decode()`` when it was odd.
+    """
+    source = b"# -*- coding: " + label + b" -*-\n" + body
+    assert _declarations(source) == [Declaration(None, "text/x-python")]
+    result = detect(source)
+    assert result["encoding"] is not None
+    assert not result["encoding"].lower().startswith("utf-16")
+    assert not result["encoding"].lower().startswith("utf-32")
+    assert source.decode(result["encoding"]).startswith("# -*- coding: ")
+
+
+@pytest.mark.parametrize(
     ("label", "body"),
     [
         (b"utf-7", b"+ADw-script+AD4-alert(1)+ADw-/script+AD4-"),
