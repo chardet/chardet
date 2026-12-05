@@ -192,6 +192,14 @@ def test_utf8_bom_over_cp1252_bytes_is_no_answer():
     _decodes_or_none(data)
 
 
+def test_utf8_bom_with_surrogate_prefix_tail_is_no_answer():
+    data = b"\xef\xbb\xbfhello \xed\xa0"
+    assert detect_bom(data) is None
+    result = detect(data)
+    assert result["encoding"] != "UTF-8-SIG"
+    _decodes_or_none(data)
+
+
 def test_bom_with_decodable_body_still_certain():
     data = b"\xef\xbb\xbf" + "café résumé ".encode() * 20
     result = detect_bom(data)

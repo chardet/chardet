@@ -1,6 +1,9 @@
 # tests/test_utf8.py
 from __future__ import annotations
 
+import pytest
+
+import chardet
 from chardet.pipeline.utf8 import detect_utf8
 
 
@@ -110,3 +113,17 @@ def test_surrogate_prefix_in_final_sequence_rejected():
     for tail in (b"\xed\xa0", b"\xed\xbf"):
         assert detect_utf8(text + tail) is None, tail
     assert detect_utf8(text + b"\xed\x9f") is not None
+
+
+def test_detect_rejects_utf8_on_surrogate_prefix_tail():
+    """Full detect() and detect_all() must not report utf-8 on ED A0..ED BF tails."""
+    data = "café résumé naïve ".encode() + b"\xed\xa0"
+    result = chardet.detect(data)
+    assert result["encoding"] != "utf-8"
+
+    all_results = chardet.detect_all(data)
+    assert all(r["encoding"] != "utf-8" for r in all_results)
+
+    with pytest.warns(UserWarning, match="no_match_encoding"):
+        only_utf8 = chardet.detect(b"hello \xed\xa0", include_encodings=["utf-8"])
+    assert only_utf8["encoding"] is None
