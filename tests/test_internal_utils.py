@@ -49,3 +49,19 @@ def test_decodes_without_error_chunked_sequence_straddles_chunk_edge():
     data = b"a" * (_DECODE_CHUNK_SIZE - 1) + "é".encode() + b"tail"
     assert len(data) > _DECODE_CHUNK_SIZE
     assert decodes_without_error(data, "utf-8") is True
+
+
+def test_decodes_without_error_rejects_utf8_surrogate_prefixes():
+    """ED A0..ED BF can never complete to valid UTF-8 on any interpreter."""
+    for encoding in ("utf-8", "utf-8-sig"):
+        prefix = b"\xef\xbb\xbfhello " if encoding == "utf-8-sig" else b"hello "
+        for tail in (b"\xed\xa0", b"\xed\xbf"):
+            assert decodes_without_error(prefix + tail, encoding) is False
+        assert decodes_without_error(prefix + b"\xed\x9f", encoding) is True
+
+
+def test_dangling_tail_rejects_utf8_surrogate_prefixes():
+    """Surrogate prefixes are invalid UTF-8, not a valid dangling tail."""
+    for tail in (b"\xed\xa0", b"\xed\xbf"):
+        assert dangling_tail_with_ascii_prefix(b"hello " + tail, "utf-8") is False
+    assert dangling_tail_with_ascii_prefix(b"hello \xed\x9f", "utf-8") is True

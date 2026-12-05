@@ -18,6 +18,7 @@ annotations.
 
 import codecs
 
+from chardet._utils import is_valid_utf8_pending
 from chardet.pipeline import DetectionResult
 
 # Confidence curve parameters for UTF-8 detection.
@@ -37,16 +38,6 @@ _CHUNK_SIZE = 1 << 20
 _ASCII_DELETE = bytes(range(0x80))
 
 _utf8_decoder = codecs.getincrementaldecoder("utf-8")
-
-# Second-byte range of the leads whose first continuation is narrower than
-# 80..BF: E0 and F0 exclude overlongs, ED excludes surrogates, F4 excludes
-# code points past U+10FFFF.  Any other lead takes the full range.
-_SECOND_BYTE_RANGE: dict[int, tuple[int, int]] = {
-    0xE0: (0xA0, 0xBF),
-    0xED: (0x80, 0x9F),
-    0xF0: (0x90, 0xBF),
-    0xF4: (0x80, 0x8F),
-}
 
 
 def detect_utf8(data: bytes) -> DetectionResult | None:
@@ -117,10 +108,8 @@ def scan_utf8(data: bytes) -> "tuple[bool, DetectionResult | None]":
     # (at most 3 bytes).
     if pending_len:
         pending = decoder.getstate()[0]
-        if pending_len >= 2:
-            lo, hi = _SECOND_BYTE_RANGE.get(pending[0], (0x80, 0xBF))
-            if not lo <= pending[1] <= hi:
-                return (False, None)
+        if not is_valid_utf8_pending(pending):
+            return (False, None)
         multibyte_bytes -= pending_len
 
     # In a validly-decoded prefix every high byte belongs to a complete
