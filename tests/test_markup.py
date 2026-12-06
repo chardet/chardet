@@ -332,6 +332,44 @@ def test_pep263_second_line_after_code_is_not_a_declaration(
     assert detect(data)["encoding"] == "ascii"
 
 
+def test_css_charset_rule_is_a_declaration():
+    data = b'@charset "euc-kr";\nbody { font-family: "x"; }\n'
+    assert _declarations(data) == [Declaration("euc_kr", "text/css")]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b'@CHARSET "euc-kr";\n',  # the rule is case-sensitive
+        b"@charset 'euc-kr';\n",  # only double quotes
+        b'@charset  "euc-kr";\n',  # exactly one space
+        b'@charset "euc-kr" ;\n',
+        b'/* comment */@charset "euc-kr";\n',  # only at the very start
+        b' @charset "euc-kr";\n',
+        b'body {}\n@charset "euc-kr";\n',
+        b'@charset "\xb1\xb8";\n',  # not an ASCII label
+    ],
+)
+def test_css_charset_rule_only_in_its_exact_form(data: bytes):
+    """CSS reads a declaration only from an exact ``@charset "...";`` prefix."""
+    assert _declarations(data) == []
+
+
+def test_css_charset_utf16_label_reads_as_utf8():
+    """As in HTML, a UTF-16 label found in ASCII bytes cannot be right."""
+    assert _declarations(b'@charset "utf-16";\n') == [Declaration("utf-8", "text/css")]
+
+
+def test_css_charset_rule_picks_the_encoding():
+    """A short Korean style sheet is no longer read as GB18030."""
+    css = '@charset "euc-kr";\nbody { font-family: "굴림", "돋움"; }\n.title:before { content: "제목"; }\n'
+    data = css.encode("euc-kr")
+    result = detect(data)
+    assert result["encoding"] == "EUC-KR"
+    assert result["mime_type"] == "text/css"
+    assert data.decode(result["encoding"]) == css
+
+
 @pytest.mark.parametrize(
     "first_line", [b"# ordinary comment", b"#!/usr/bin/python", b"", b" \t\f"]
 )

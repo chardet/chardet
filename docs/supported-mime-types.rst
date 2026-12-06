@@ -120,6 +120,8 @@ identified them, or default to ``text/plain``.
      - Magic (00 00 01 00)
    * - ``image/webp``
      - RIFF subtype (WEBP)
+   * - ``text/css``
+     - Markup charset (CSS ``@charset`` rule)
    * - ``text/html``
      - Markup charset (HTML meta tags)
    * - ``text/plain``
