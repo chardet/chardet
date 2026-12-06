@@ -59,6 +59,14 @@ _SELF_CONTRADICTING_LABELS = frozenset(
     {"utf-16", "utf-16-be", "utf-16-le", "utf-32", "utf-32-be", "utf-32-le"}
 )
 
+# The WHATWG labels of UTF-16LE and UTF-16BE that neither the registry nor
+# Python's codec registry knows, so :func:`lookup_encoding` cannot resolve
+# them to a UTF-16 name above.  The prescan reads them as UTF-8 like any
+# other UTF-16 label.
+_UNRESOLVED_UTF16_LABELS = frozenset(
+    {"csunicode", "iso-10646-ucs-2", "ucs-2", "unicode", "unicodefeff", "unicodefffe"}
+)
+
 # Labels a browser never decodes the page under: ``utf-7`` is not a WHATWG
 # label at all, and ``hz-gb-2312`` maps to the replacement encoding.  Both
 # decoders turn ASCII that is not markup (``+ADw-script+AD4-``,
@@ -302,8 +310,11 @@ def _strip_comments(head: bytes) -> bytes:
 
 def _markup_encoding(raw_name: str) -> str | None:
     """Resolve a charset label found in ASCII-compatible markup."""
-    if raw_name.lower() == "x-user-defined":
+    lowered = raw_name.lower()
+    if lowered == "x-user-defined":
         return "cp1252"
+    if lowered in _UNRESOLVED_UTF16_LABELS:
+        return "utf-8"
     encoding = lookup_encoding(raw_name)
     if encoding in _SELF_CONTRADICTING_LABELS:
         return "utf-8"
