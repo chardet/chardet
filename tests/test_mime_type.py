@@ -39,6 +39,13 @@ def test_markup_pep263_mime_type() -> None:
     assert result.mime_type == "text/x-python"
 
 
+def test_markup_css_charset_mime_type() -> None:
+    data = b'@charset "utf-8";\nbody { color: red; }\n'
+    result = detect_markup_charset(data, _ALL)
+    assert result is not None
+    assert result.mime_type == "text/css"
+
+
 def test_markup_no_match_returns_none() -> None:
     result = detect_markup_charset(b"Hello, world!", _ALL)
     assert result is None
