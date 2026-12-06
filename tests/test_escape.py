@@ -305,6 +305,44 @@ def test_hz_only_close_before_open() -> None:
     assert result is None
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"~~{a~~}",
+        b"See ~~{key~~} for details.",
+        b"~~~~{a~~~~}",
+        b"~{~}~~{a~~}",
+    ],
+)
+def test_hz_escaped_tilde_before_brace_is_not_a_shift(data: bytes) -> None:
+    """An even tilde run before ``{`` is escaped literal tildes, not a GB shift."""
+    assert not _has_valid_hz_regions(data, len(data), len(data))
+    assert detect_escape_encoding(data) is None
+    assert detect(data)["encoding"] == "ascii"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "~{ hello 你好世界",
+        "~{a你好",
+        "~~{a你好",
+        "~你好世界",
+        "~~你好世界",
+        "〓",
+    ],
+)
+def test_hz_escaped_tildes_beside_gb_regions(text: str) -> None:
+    """Escaped tildes in ASCII mode must not mask or break real GB regions."""
+    data = text.encode("hz")
+    result = detect_escape_encoding(data)
+    assert result is not None
+    assert result.encoding == "hz"
+    detected = detect(data)
+    assert detected["encoding"] == "HZ-GB-2312"
+    assert data.decode(detected["encoding"]) == text
+
+
 def test_utf7_short_base64_rejected() -> None:
     """UTF-7 shifted sequence with fewer than 3 base64 chars is rejected."""
     data = b"text +AB- more text"
