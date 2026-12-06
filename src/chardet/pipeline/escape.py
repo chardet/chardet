@@ -512,6 +512,16 @@ def _iso2022_variant(data: bytes) -> tuple[str, str] | None:
         # decodes all base sequences correctly.
         return "iso2022_jp_2", "ja"
 
+    # ISO-2022-JP-2 (RFC 1554): GB 2312, KS X 1001, and G2 ISO-8859-1/-7
+    # designations (the G2 designations only emit characters via SS2, ESC N).
+    if (
+        b"\x1b$A" in data
+        or b"\x1b$(A" in data
+        or b"\x1b$(C" in data
+        or ((b"\x1b.A" in data or b"\x1b.F" in data) and b"\x1bN" in data)
+    ):
+        return "iso2022_jp_2", "ja"
+
     # ISO-2022-KR: ESC sequence for KS C 5601
     if b"\x1b$)C" in data:
         return "iso2022_kr", "ko"
