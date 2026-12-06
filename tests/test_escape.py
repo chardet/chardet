@@ -274,6 +274,41 @@ def test_iso2022_jp_jis_x_0212_entry() -> None:
     assert result.encoding == "iso2022_jp_2"
 
 
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ("测试".encode("iso2022_jp_2"), "测试"),  # ESC $ ( A (GB 2312)
+        (b"\x1b$A2bJT\x1b(B", "测试"),  # ESC $ A (GB 2312)
+        (
+            "한국어 한글 테스트".encode("iso2022_jp_2"),
+            "한국어 한글 테스트",
+        ),  # ESC $ ( C (KS X 1001)
+        (b"caf\x1b.A\x1bNi", "café"),  # ESC . A + SS2 (ISO-8859-1)
+        (b"\x1b.F\x1bNa\x1bNb\x1bNc", "αβγ"),  # ESC . F + SS2 (ISO-8859-7)
+    ],
+)
+def test_iso2022_jp_2_rfc1554_designations(data: bytes, expected: str) -> None:
+    """RFC 1554 extensions unique to ISO-2022-JP-2 must be detected as iso2022_jp_2."""
+    result = detect_escape_encoding(data)
+    assert result is not None
+    assert result.encoding == "iso2022_jp_2"
+    detected = detect(data)
+    assert detected["encoding"] == "iso2022_jp_2"
+    assert data.decode(detected["encoding"]) == expected
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"log: \x1b.A is the escape",
+        b"log: \x1b.F is the escape",
+    ],
+)
+def test_iso2022_jp_2_g2_designation_without_ss2_is_ignored(data: bytes) -> None:
+    """A stray G2 designation without SS2 (ESC N) is not ISO-2022-JP-2."""
+    assert detect_escape_encoding(data) is None
+
+
 def test_iso2022_jp_2004_without_base() -> None:
     """JIS X 0213 escape alone (no ESC$B/ESC$@/ESC(J) should detect JP-2004."""
     data = b"\x1b$(Q\x21\x21\x1b(B"
