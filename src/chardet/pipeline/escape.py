@@ -42,6 +42,14 @@ def _has_valid_hz_regions(data: bytes, max_start: int, max_end: int) -> bool:
         begin = data.find(b"~{", start)
         if begin == -1 or begin >= max_start:
             return False
+        # In ASCII mode ``~~`` is a literal tilde, so an even run of tildes
+        # before ``{`` is escaped literals rather than a shift into GB mode.
+        i = begin - 1
+        while i >= start and data[i] == 0x7E:
+            i -= 1
+        if (begin - i) % 2 == 0:
+            start = begin + 2
+            continue
         end = data.find(b"~}", begin + 2, max_end)
         if end == -1:
             return False
