@@ -796,6 +796,66 @@ def test_utf16_le_pure_cjk_no_ascii_keeps_byte_order() -> None:
     assert result.confidence == DETERMINISTIC_CONFIDENCE
 
 
+# Text whose byte-swapped reading out-scores the right one on letter
+# density.  Swapped, ASCII punctuation and digits land on CJK ideographs
+# (``<`` is U+3C00, ``,`` is U+2C00) and count as letters, while the right
+# reading counts them as punctuation; Thai's vowel and tone marks push its
+# right reading over the combining-mark cap.  All three carry ASCII spaces,
+# which only the right byte order reads as spaces.
+_SWAP_PRONE_TEXTS = {
+    "greek": "Γειά σου κόσμε, τι κάνεις σήμερα;",
+    "markup": "<html>\n <head>\n  <title> ISO-8859-5 </title>\n </head>\n\n <body>",
+    "thai": "อีกหนึ่งการเดินทางของผมในทริปนี้ กับการไปเยือนหมู่บ้านเล็กๆ ",
+}
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+@pytest.mark.parametrize("name", list(_SWAP_PRONE_TEXTS))
+def test_utf16_text_with_spaces_keeps_byte_order(encoding: str, name: str) -> None:
+    """Text with ASCII whitespace is never reported byte-swapped.
+
+    A swapped space reads as U+2000 EN QUAD and a swapped line feed as the
+    unassigned U+0A00, so the reading with ASCII whitespace is the right
+    one.  These texts used to come back in the opposite byte order, as
+    Chinese and Korean mojibake, at deterministic confidence.
+    """
+    data = _SWAP_PRONE_TEXTS[name].encode(encoding)
+    result = detect_utf1632_patterns(data)
+    assert result is not None
+    assert result.encoding == encoding
+    assert result.confidence == DETERMINISTIC_CONFIDENCE
+    assert chardet.detect(data)["encoding"] == encoding
+
+
+def test_utf16_whitespace_does_not_rescue_binary() -> None:
+    """A little-endian 16-bit integer array stays binary.
+
+    Its LE reading holds a tab, but it is mostly control characters; the
+    whitespace rule must not let it skip the text-quality floor.
+    """
+    data = (
+        b"\x06\x00T\x00\xe4\x00_7I\x00]\x00\x07\x00\x03\x00\x06\x00@\x00"
+        b"\xe3\x00\x02K\x02\x00A\x00<\x00\xcb\x00@\x008?\x0e!?\x00X\x13O\x00"
+        b"\t\x00\x00\x00\x08\x00/\x1f\x9a\x00"
+    )
+    assert detect_utf1632_patterns(data) is None
+    assert chardet.detect(data)["encoding"] is None
+
+
+def test_utf16_en_quad_does_not_flip_cjk_byte_order() -> None:
+    """CJK text holding U+2000 EN QUAD keeps its byte order.
+
+    Swapped, U+2000 reads as an ASCII space, so here only the wrong reading
+    has ASCII whitespace; it is mostly unassigned characters and must not
+    win.
+    """
+    text = "中文測試文字，這是一段沒有空白的文字\u2000然後繼續寫下去。"
+    data = text.encode("utf-16-le")
+    result = detect_utf1632_patterns(data)
+    assert result is not None
+    assert result.encoding == "utf-16-le"
+
+
 # ---------------------------------------------------------------------------
 # Whole-window validity: the pattern stage samples only _SAMPLE_SIZE bytes
 # ---------------------------------------------------------------------------
