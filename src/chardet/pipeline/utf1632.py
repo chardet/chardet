@@ -249,11 +249,8 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
     if be_frac > le_frac:
         sides.reverse()
 
-    best_encoding: str | None = None
-    best_quality = -2.0
-    best_qualified = False
-    viable = 0
     qualified_side_decoded = False
+    readings: list[tuple[str, bool, str]] = []
 
     for encoding, _frac, qualified in sides:
         # final=False: a surrogate pair cut at the sample's end is not an error.
@@ -264,8 +261,30 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
             continue
         if qualified:
             qualified_side_decoded = True
-        if not _looks_like_text(text):
-            continue
+        if _looks_like_text(text):
+            readings.append((encoding, qualified, text))
+
+    # ASCII whitespace settles the byte order outright.  Byte-swapped, a
+    # space reads as U+2000 EN QUAD and a line feed as the unassigned
+    # U+0A00, so the wrong order of text that has spaces or line breaks has
+    # none, while the letter-density score below can prefer it: swapped
+    # ASCII punctuation and digits land on CJK ideographs and count as
+    # letters, and Thai's vowel and tone marks push the right reading over
+    # the combining-mark cap.  Pure CJK text, the case the quality
+    # comparison exists for, has no ASCII whitespace in either reading, so
+    # it still goes to the comparison.  A sole survivor skips the quality
+    # floor, so a reading that is mostly control or unassigned characters
+    # (binary such as a 16-bit integer array) does not get to settle it.
+    spaced = [r for r in readings if _has_ascii_whitespace(r[2])]
+    if len(spaced) == 1 and not _mostly_control(spaced[0][2]):
+        readings = spaced
+
+    best_encoding: str | None = None
+    best_quality = -2.0
+    best_qualified = False
+    viable = 0
+
+    for encoding, qualified, text in readings:
         viable += 1
         quality = _text_quality(text)
         if quality > best_quality + (_QUALITY_TIE_MARGIN if viable > 1 else 0.0):
@@ -297,6 +316,25 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
         )
 
     return None
+
+
+def _has_ascii_whitespace(text: str) -> bool:
+    """Return True if *text* holds an ASCII space, tab, line feed, or CR."""
+    sample = text[:500]
+    return " " in sample or "\n" in sample or "\r" in sample or "\t" in sample
+
+
+def _mostly_control(text: str) -> bool:
+    """Return True if over 10% of *text* is control or unassigned characters.
+
+    Tabs and line breaks do not count.  The 10% matches the control cap in
+    :func:`_text_quality`.
+    """
+    sample = text[:500]
+    controls = sum(
+        1 for c in sample if c not in "\n\r\t" and unicodedata.category(c)[0] == "C"
+    )
+    return controls > 0.1 * len(sample)
 
 
 def _looks_like_text(text: str) -> bool:
