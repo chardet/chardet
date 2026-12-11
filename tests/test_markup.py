@@ -534,6 +534,63 @@ def test_ebcdic_label_in_ascii_markup_is_ignored(label: bytes):
     assert _declarations(ebcdic) == _html(lookup_encoding(label.decode()))
 
 
+@pytest.mark.parametrize(
+    "label",
+    [
+        b"utf-16-le",
+        b"utf-16le",
+        b"utf_16_le",
+        b"UTF-16-LE",
+        b"unicodeLittleUnmarked",
+        b"utf-16-be",
+        b"utf-16be",
+        b"utf-16",
+        b"utf-32-le",
+        b"utf-32",
+    ],
+)
+def test_utf16_label_in_a_pep263_cookie_is_ignored(label: bytes):
+    """A UTF-16 or UTF-32 coding cookie read as ASCII cannot be right either.
+
+    UTF-16 source would have put a null byte between every letter of the
+    cookie, so a cookie these bytes spell was not written in it, and
+    CPython refuses to compile a file that carries one.  The whole-window
+    decode does not notice: an all-ASCII window decodes under
+    ``utf-16-le`` and ``utf-16-be``, so the label was an answer at 0.95
+    for any ASCII-compatible document whose first two lines hold a
+    comment.
+    """
+    source = b"# -*- coding: " + label + b" -*-\nprint('<b>hi</b>')\n"
+    assert _declarations(source) == [Declaration(None, "text/x-python")]
+    result = detect(source)
+    assert result["encoding"] == "ascii"
+    assert source.decode(result["encoding"]) == source.decode("ascii")
+
+    # The markup scans keep reading the same label as UTF-8: there the
+    # WHATWG prescan's label table says what a UTF-16 label means.
+    page = b'<meta charset="' + label + b'"><p>hi</p>'
+    assert _declarations(page) == _html("utf-8")
+
+
+def test_utf16_pep263_cookie_cannot_fold_markup_away():
+    """The UTF-16 answer read an all-ASCII file as CJK ideographs.
+
+    Both angle brackets in the bytes are gone from the text the answer
+    decodes to, so a reader scanning the bytes and a reader decoding with
+    chardet's answer disagree about what the file holds.  The cookie was
+    the only thing naming the encoding.
+    """
+    source = b"# coding: utf-16le\nnote = '<script>alert(1)</script>'\n"
+    assert len(source) % 2 == 0
+    folded = source.decode("utf-16-le")
+    assert source.count(b"<") == 2
+    assert "<" not in folded
+    assert ">" not in folded
+    result = detect(source)
+    assert result["encoding"] == "ascii"
+    assert source.decode(result["encoding"]) == source.decode("ascii")
+
+
 def test_ascii_scans_refuse_every_ascii_incompatible_encoding():
     """The two contradiction sets cover the registry, now and later.
 
@@ -553,6 +610,11 @@ def test_ascii_scans_refuse_every_ascii_incompatible_encoding():
     assert incompatible == (
         markup_mod._ASCII_INCOMPATIBLE_LABELS | markup_mod._SELF_CONTRADICTING_LABELS
     )
+    # Both ASCII resolvers have to act on both sets: listing a name and
+    # then resolving it anyway leaves the hole open.
+    for name in incompatible:
+        assert markup_mod._markup_encoding(name) != name
+        assert markup_mod._pep263_encoding(name) is None
 
 
 def test_ebcdic_label_in_ascii_markup_cannot_manufacture_markup():

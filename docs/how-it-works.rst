@@ -82,9 +82,11 @@ order:
    comments are skipped, a ``<meta`` inside a tag's quoted attribute
    value (another meta's included) is not a tag, a UTF-16 label found in ASCII
    bytes is read as UTF-8, and ``x-user-defined`` means
-   Windows-1252. An XML declaration counts only at the start of the
-   document, where a byte order mark, whitespace, and comments may
-   come before it. A ``utf-7`` or
+   Windows-1252. A PEP 263 cookie naming UTF-16 or UTF-32 is ignored
+   instead, there being no prescan rule behind it and no such Python
+   source file that CPython will compile. An XML declaration counts only
+   at the start of the document, where a byte order mark, whitespace,
+   and comments may come before it. A ``utf-7`` or
    ``hz-gb-2312`` label is ignored in every scanner, the PEP 263 cookie
    included, because both decoders can turn inert ASCII into tags; a
    genuine stream in either is still found by the escape stage. An
