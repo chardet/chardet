@@ -54,7 +54,9 @@ _SCAN_LIMIT = 4096
 # ASCII bytes: UTF-16 and UTF-32 text would have put null bytes between the
 # letters of the tag.  The WHATWG prescan reads such a label as UTF-8, and
 # ``x-user-defined`` as windows-1252, so the declared page still has a
-# chance of decoding under the name it is given.
+# chance of decoding under the name it is given.  A PEP 263 cookie has no
+# such mapping behind it, so ``_pep263_encoding`` drops the label the way
+# it drops the other two contradiction sets.
 _SELF_CONTRADICTING_LABELS = frozenset(
     {"utf-16", "utf-16-be", "utf-16-le", "utf-32", "utf-32-be", "utf-32-le"}
 )
@@ -226,6 +228,14 @@ def _pep263_encoding(raw_name: str) -> str | None:
     Latin-1 before it consults the codec registry, so ``iso-latin-1`` is a
     valid cookie even though no codec answers to it, and ``utf-8-sig``
     names plain UTF-8 rather than a file that starts with a mark.
+
+    A label this cookie cannot be naming is dropped rather than resolved,
+    as it is in :func:`_markup_encoding`: ``utf-7`` and ``hz-gb-2312``,
+    the EBCDIC code pages, and the UTF-16 and UTF-32 names, whose text
+    would have put null bytes between the letters of the cookie.  The
+    markup scans read a UTF-16 label as UTF-8 because the WHATWG prescan
+    does; no such rule covers a coding cookie, and CPython rejects a
+    source file that carries one (``SyntaxError: encoding problem``).
     """
     name = raw_name[:12].lower().replace("_", "-")
     if name == "utf-8" or name.startswith("utf-8-"):
@@ -235,7 +245,11 @@ def _pep263_encoding(raw_name: str) -> str | None:
     ):
         return "iso8859-1"
     encoding = lookup_encoding(raw_name)
-    if encoding in _IGNORED_LABELS or encoding in _ASCII_INCOMPATIBLE_LABELS:
+    if (
+        encoding in _IGNORED_LABELS
+        or encoding in _ASCII_INCOMPATIBLE_LABELS
+        or encoding in _SELF_CONTRADICTING_LABELS
+    ):
         return None
     return encoding
 
@@ -376,10 +390,12 @@ def iter_declarations(data: bytes) -> Iterator[Declaration]:
        dominated by high bytes
     4. PEP 263 ``# -*- coding: ... -*-`` (first two lines only)
 
-    Markup inside ``<!-- -->`` comments is not scanned.  A UTF-16 or UTF-32
-    label is read as UTF-8 and ``x-user-defined`` as windows-1252, as in the
-    WHATWG prescan, since a declaration found in ASCII bytes cannot be
-    describing UTF-16 text.  A ``utf-7`` or ``hz-gb-2312`` label resolves
+    Markup inside ``<!-- -->`` comments is not scanned.  In the markup
+    scans a UTF-16 or UTF-32 label is read as UTF-8 and ``x-user-defined``
+    as windows-1252, as in the WHATWG prescan, since a declaration found
+    in ASCII bytes cannot be describing UTF-16 text; the PEP 263 cookie
+    has no prescan mapping behind it and resolves such a label to
+    ``None``.  A ``utf-7`` or ``hz-gb-2312`` label resolves
     to ``None`` in every scanner, the PEP 263 cookie included, since the
     prescan never decodes a page under either.  An EBCDIC label resolves
     to ``None`` in the ASCII scans for the UTF-16 reason, since EBCDIC
