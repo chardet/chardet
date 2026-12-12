@@ -38,14 +38,44 @@ from chardet.registry import CJK_SUPERSETS, REGISTRY, lookup_encoding
 
 
 class _Promotion(NamedTuple):
-    """The two names a declared CJK encoding can be reported under."""
+    """The two names a declared CJK encoding can be reported under.
+
+    :ivar reported_codec: The codec the declared encoding's display name
+        resolves to for callers.
+    :ivar superset: The Windows code page that stands in for it.
+    :ivar ascii_divergent: One-byte needles below 0x80 that the declared
+        encoding and *superset* decode to different characters.
+    """
 
     reported_codec: str
     superset: str
+    ascii_divergent: tuple[bytes, ...]
+
+
+def _ascii_divergence(encoding: str, superset: str) -> tuple[bytes, ...]:
+    """Return the bytes below 0x80 *encoding* and *superset* read differently.
+
+    CPython's ``shift_jis_2004`` keeps JIS X 0201 Roman in the single-byte
+    range, where 0x5C is U+00A5 YEN SIGN and 0x7E is U+203E OVERLINE.  The
+    Shift_JIS encoding a ``shift_jis`` label names returns every ASCII byte
+    as itself, which is what ``cp932``, plain ``shift_jis`` and browsers do.
+    ``euc_kr`` and ``cp949`` agree on all 128, so that pair has no such byte.
+    Derived rather than listed so a registry change cannot leave it stale.
+    """
+    divergent: list[bytes] = []
+    for value in range(0x80):
+        one = bytes((value,))
+        try:
+            differs = one.decode(encoding) != one.decode(superset)
+        except UnicodeDecodeError:  # pragma: no cover - ASCII always decodes
+            continue
+        if differs:
+            divergent.append(one)
+    return tuple(divergent)
 
 
 _MARKUP_SUPERSET_PROMOTIONS: dict[str, _Promotion] = {
-    name: _Promotion(display_codec(name), superset)
+    name: _Promotion(display_codec(name), superset, _ascii_divergence(name, superset))
     for name, superset in CJK_SUPERSETS.items()
 }
 _SCAN_LIMIT = 4096
@@ -455,7 +485,9 @@ def _declared_answer(data: bytes, encoding: str, allowed: frozenset[str]) -> _Ve
 
     For a declared CJK encoding with a Windows superset in *allowed*
     (Shift_JIS and CP932, EUC-KR and CP949), the superset is reported when
-    its structural score on the head is strictly higher and it decodes, or
+    the window holds a byte below 0x80 the two read as different characters
+    and it decodes, when its structural score on the head is strictly higher
+    and it decodes, or
     when it decodes and the name the caller would see for the declared
     encoding does not (a declared Shift_JIS page using NEC extensions, a
     declared EUC-KR page whose first CP949-only hangul sits past the
@@ -478,7 +510,7 @@ def _declared_answer(data: bytes, encoding: str, allowed: frozenset[str]) -> _Ve
             data, promotion.superset
         )
         return _Verdict(None, settled)
-    reported_codec, superset = promotion
+    reported_codec, superset, ascii_divergent = promotion
     if encoding not in allowed:
         # The declared name cannot be reported.  The superset stands in for
         # it only when the declared encoding itself fails the window; a
@@ -488,6 +520,19 @@ def _declared_answer(data: bytes, encoding: str, allowed: frozenset[str]) -> _Ve
         if decodes_without_error(data, superset):
             return _Verdict(superset, settled=True)
         return _UNSETTLED
+    # A byte the two codecs read as different *ASCII* characters settles the
+    # pair before any of that: the structural comparison below only weighs
+    # lead bytes and the decode checks only ask whether a codec raises, so
+    # neither sees that shift_jis_2004 returns U+00A5 and U+203E where the
+    # Shift_JIS a ``shift_jis`` label names has a backslash and a tilde.
+    # The declared name is reported as SHIFT_JIS, which resolves to plain
+    # shift_jis and reads the byte as ASCII, so the two names chardet can
+    # hand back for this answer disagree about the text; the superset is
+    # the one that agrees with itself and with the declaration.
+    if any(byte in data for byte in ascii_divergent) and decodes_without_error(
+        data, superset
+    ):
+        return _Verdict(superset, settled=True)
     head = data[:_SCAN_LIMIT]
     # The orchestrator's context cannot be shared: its structural cache is
     # keyed by encoding name only, and this scores a different slice.
