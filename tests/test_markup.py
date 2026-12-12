@@ -956,6 +956,24 @@ def test_promote_when_the_two_names_disagree_about_ascii(divergent: bytes):
     )
 
 
+def test_promote_on_a_divergent_byte_past_the_scan_limit():
+    """The ASCII-divergence scan reads the whole window, not just the head.
+
+    The structural comparison under it scores ``data[:_SCAN_LIMIT]`` only.
+    A page whose single 0x5C sits past that head would keep the yen
+    reading if this branch were bounded the same way, so pin both slices.
+    """
+    data = _XML_SJIS + _SJIS_TEXT * 400 + b"\\"
+    head = data[: markup_mod._SCAN_LIMIT]
+    assert b"\\" not in head  # the divergent byte is only in the tail
+    assert detect_markup_charset(head, _ALL) == DetectionResult(
+        "shift_jis_2004", 0.95, None, "text/xml"
+    )
+    assert detect_markup_charset(data, _ALL) == DetectionResult(
+        "cp932", 0.95, None, "text/xml"
+    )
+
+
 def test_no_ascii_promotion_when_the_superset_cannot_decode():
     """A JIS X 0213 page keeps the declared name even with a backslash in it."""
     result = detect_markup_charset(_XML_SJIS + _SJIS_X0213 + b"\\", _ALL)
