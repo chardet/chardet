@@ -36,6 +36,35 @@ def test_cli_detects_utf8_file(tmp_path: Path):
     assert "utf-8" in result.stdout.lower()
 
 
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (["first.txt", "--minimal", "second.txt"], ["ascii", "utf-8"]),
+        (
+            ["first.txt", "--minimal", "second.txt", "--", "--language"],
+            ["ascii", "utf-8", "ascii"],
+        ),
+    ],
+)
+def test_cli_options_between_files(
+    tmp_path: Path, arguments: list[str], expected: list[str]
+):
+    (tmp_path / "first.txt").write_bytes(b"Hello world")
+    (tmp_path / "second.txt").write_bytes("Héllo wörld".encode())
+    (tmp_path / "--language").write_bytes(b"Another ASCII file")
+
+    result = subprocess.run(
+        [sys.executable, "-m", "chardet.cli", *arguments],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout.lower().splitlines() == expected
+
+
 @pytest.mark.parametrize("arguments", [[], ["-"]])
 def test_cli_stdin(arguments: list[str]):
     result = subprocess.run(
