@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -9,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import chardet
-from chardet.cli import main
+from chardet.cli import _print_result, main
 
 
 def test_cli_detects_file(tmp_path: Path):
@@ -34,6 +35,49 @@ def test_cli_detects_utf8_file(tmp_path: Path):
     )
     assert result.returncode == 0
     assert "utf-8" in result.stdout.lower()
+
+
+@pytest.mark.parametrize(
+    ("encoding", "expected_label"),
+    [
+        ("cp1252", r"café-€-\u65e5\u672c\u8a9e.txt"),
+        ("utf-8", "café-€-日本語.txt"),
+    ],
+)
+def test_cli_filenames_with_limited_output_encoding(
+    tmp_path: Path, encoding: str, expected_label: str
+):
+    first = "café-€-日本語.txt"
+    second = "second.txt"
+    (tmp_path / first).write_bytes(b"Hello world")
+    (tmp_path / second).write_bytes(b"Next file")
+    result = subprocess.run(
+        [sys.executable, "-m", "chardet.cli", first, second],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONIOENCODING": f"{encoding}:strict"},
+        capture_output=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == b""
+    labels = [
+        line.split(": ", 1)[0] for line in result.stdout.decode(encoding).splitlines()
+    ]
+    assert labels == [expected_label, second]
+
+
+def test_cli_prints_surrogateescaped_filename(monkeypatch: pytest.MonkeyPatch):
+    result = chardet.detect(b"Hello world")
+    with (
+        io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="strict") as output,
+        monkeypatch.context() as patch,
+    ):
+        patch.setattr(sys, "stdout", output)
+        _print_result(
+            result, "file-\udcbf.txt", minimal=False, language=False, mime_type=False
+        )
+        output.flush()
+        assert output.buffer.getvalue().startswith(rb"file-\udcbf.txt: ")
 
 
 @pytest.mark.parametrize("arguments", [[], ["-"]])

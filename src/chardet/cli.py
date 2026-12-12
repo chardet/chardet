@@ -87,7 +87,15 @@ def _print_result(
             desc += f" {iso} ({name})"
         if mime_type:
             desc += f" {result['mime_type'] or 'application/octet-stream'}"
-        print(f"{label}: {desc} with confidence {result['confidence']}")
+        line = f"{label}: {desc} with confidence {result['confidence']}"
+        try:
+            print(line)
+        except UnicodeEncodeError:
+            # A strict output stream may not represent every filename.
+            encoding = sys.stdout.encoding
+            if encoding is None:
+                raise
+            print(line.encode(encoding, errors="backslashreplace").decode(encoding))
 
 
 def main(argv: list[str] | None = None) -> None:
