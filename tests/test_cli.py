@@ -147,6 +147,38 @@ def test_cli_stdin_mixed_with_files(
     assert not stdin.closed
 
 
+def test_cli_missing_stdin(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setattr(sys, "stdin", None)
+    with pytest.raises(SystemExit, match="1"):
+        main([])
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "chardetect: stdin:" in captured.err
+
+
+@pytest.mark.parametrize("source", ["closed", "text-only"])
+def test_cli_unavailable_binary_stdin_continues(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+):
+    path = tmp_path / "good.txt"
+    path.write_bytes(b"Hello")
+    if source == "closed":
+        stdin = io.TextIOWrapper(io.BytesIO())
+        stdin.close()
+        monkeypatch.setattr(sys, "stdin", stdin)
+    else:
+        monkeypatch.setattr(sys, "stdin", io.StringIO("text only"))
+    main(["--minimal", "-", str(path)])
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "ascii"
+    assert "chardetect: stdin:" in captured.err
+
+
 def test_cli_literal_dash_filename(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):

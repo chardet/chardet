@@ -69,6 +69,15 @@ ISO_TO_LANGUAGE: dict[str, str] = {
 }
 
 
+def _read_stdin(size: int) -> bytes:
+    """Report unavailable binary stdin through the CLI's input error handler."""
+    stream = getattr(sys.stdin, "buffer", None)
+    if stream is None or getattr(stream, "closed", False):
+        msg = "binary input stream is unavailable"
+        raise OSError(msg)
+    return stream.read(size)
+
+
 def _print_result(
     result: DetectionDict, label: str, *, minimal: bool, language: bool, mime_type: bool
 ) -> None:
@@ -203,7 +212,7 @@ def main(argv: list[str] | None = None) -> None:
             # One byte past the cap lets detect() distinguish truncated
             # input from input that ends exactly at the cap.
             if filepath == "-":
-                data = sys.stdin.buffer.read(DEFAULT_MAX_BYTES + 1)
+                data = _read_stdin(DEFAULT_MAX_BYTES + 1)
             else:
                 with Path(filepath).open("rb") as f:
                     data = f.read(DEFAULT_MAX_BYTES + 1)
