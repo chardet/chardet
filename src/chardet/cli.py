@@ -165,7 +165,7 @@ def main(argv: list[str] | None = None) -> None:
         "--version", action="version", version=f"chardet {chardet.__version__}"
     )
 
-    args = parser.parse_args(argv)
+    args = parser.parse_intermixed_args(argv)
 
     era = (
         EncodingEra[args.encoding_era.upper()] if args.encoding_era else EncodingEra.ALL
