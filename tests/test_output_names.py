@@ -5,8 +5,10 @@ import codecs
 
 import pytest
 
+from chardet import detect
 from chardet.output_names import (
     _COMPAT_NAMES,
+    _REASSIGNED_LEAD_BYTES,
     NARROWER_DISPLAY_NAMES,
     PREFERRED_SUPERSET,
     apply_compat_names,
@@ -261,3 +263,109 @@ def test_public_name_check_complete_is_strict_on_both_names() -> None:
     assert not decodes_under_public_name(jp[:-1], "euc_jis_2004", complete=True)
     assert decodes_under_public_name(jp[:-1], "euc_jis_2004", complete=False)
     assert not decodes_under_public_name(b"\xff", "ascii", complete=True)
+
+
+def _reading(raw: bytes, encoding: str) -> str | None:
+    """Return how *encoding* reads *raw*, or ``None`` when it cannot."""
+    try:
+        return raw.decode(encoding)
+    except UnicodeDecodeError:
+        return None
+
+
+def test_reassigned_lead_bytes_match_codecs() -> None:
+    """The table is every row a narrowing display codec reads differently.
+
+    Pairs that disagree inside ASCII are left out: there the display codec
+    is the one reading the byte as the ASCII character it is.
+    """
+    table = {}
+    for internal in NARROWER_DISPLAY_NAMES:
+        display = codecs.lookup(_COMPAT_NAMES[internal]).name
+        if any(
+            _reading(bytes([b]), internal) != _reading(bytes([b]), display)
+            for b in range(0x80)
+        ):
+            continue
+        leads = {
+            lead
+            for lead in range(0x80, 0x100)
+            for trail in range(0x100)
+            if _reading(bytes([lead, trail]), internal) is not None
+            and _reading(bytes([lead, trail]), display) is not None
+            and _reading(bytes([lead, trail]), internal)
+            != _reading(bytes([lead, trail]), display)
+        }
+        if leads:
+            table[internal] = bytes(sorted(leads))
+    assert table == _REASSIGNED_LEAD_BYTES
+
+
+def test_compat_rename_skipped_when_big5_reassigns_a_row() -> None:
+    """``big5`` decodes 0xC6 0xA1 cleanly, as U+30FE instead of U+2460."""
+    data = "香港".encode("big5hkscs") + b"\xc6\xa1"
+    assert data.decode("big5") != data.decode("big5hkscs")
+    assert not decodes_under_public_name(data, "big5hkscs", complete=False)
+    result = apply_compat_names({"encoding": "big5hkscs"}, data)
+    assert result["encoding"] == "big5hkscs"
+    assert data.decode(result["encoding"]) == data.decode("big5hkscs")
+
+
+def test_compat_rename_applied_when_big5_reads_the_window_alike() -> None:
+    """A window with no reassigned lead byte keeps the single decode check."""
+    data = "香港特別行政區".encode("big5hkscs")
+    assert not any(lead in data for lead in b"\xc6\xc7")
+    assert apply_compat_names({"encoding": "big5hkscs"}, data)["encoding"] == "Big5"
+
+
+def test_compat_rename_applied_when_a_reassigned_lead_is_only_a_trail() -> None:
+    """0xC6 as the second byte of a pair is not a disagreement."""
+    data = "香港".encode("big5hkscs") + b"\xa1\xc6"
+    assert 0xC6 in data
+    assert data.decode("big5") == data.decode("big5hkscs")
+    assert apply_compat_names({"encoding": "big5hkscs"}, data)["encoding"] == "Big5"
+
+
+def test_compat_rename_skipped_when_big5_cannot_decode_past_a_reassigned_row() -> None:
+    """The reads-alike comparison answers decodability too."""
+    data = b"\xc6\xa1" + "乾".encode("big5hkscs") + b"\x88\x40"
+    assert _reading(b"\x88\x40", "big5") is None
+    assert not decodes_under_public_name(data, "big5hkscs", complete=False)
+    assert (
+        apply_compat_names({"encoding": "big5hkscs"}, data)["encoding"] == "big5hkscs"
+    )
+
+
+def test_compat_rename_tolerates_a_cut_sequence_after_a_reassigned_row() -> None:
+    """A lead byte both codecs defer is not a disagreement."""
+    data = b"\xc6\xa1" + "香港".encode("big5hkscs") + b"\xa4"
+    assert (
+        apply_compat_names({"encoding": "big5hkscs"}, data)["encoding"] == "big5hkscs"
+    )
+    alike = b"\xa4\x40" + "香港".encode("big5hkscs") + b"\xc6"
+    assert apply_compat_names({"encoding": "big5hkscs"}, alike)["encoding"] == "Big5"
+
+
+def test_compat_rename_keeps_the_ascii_reading_for_shift_jis() -> None:
+    """0x5C is a backslash to ``shift_jis`` and a yen sign to ``shift_jis_2004``.
+
+    The ASCII reading is the one a ``Shift_JIS`` label means, so that pair
+    is not in the table and keeps the decode-only check.
+    """
+    data = "日本語".encode("shift_jis_2004") + b"\x5c"
+    assert data.decode("shift_jis") != data.decode("shift_jis_2004")
+    assert decodes_under_public_name(data, "shift_jis_2004", complete=False)
+    assert (
+        apply_compat_names({"encoding": "shift_jis_2004"}, data)["encoding"]
+        == "SHIFT_JIS"
+    )
+
+
+def test_detect_reports_a_name_that_reads_the_hkscs_rows() -> None:
+    """End to end: the reported name must not reassign the window's characters."""
+    data = (
+        "香港特別行政區政府新聞公報：本署今日公布最新的統計數字，詳情請參閱附件。"
+    ).encode("big5hkscs") + "①②③".encode("big5hkscs")
+    reported = detect(data)["encoding"]
+    assert reported is not None
+    assert data.decode(reported) == data.decode("big5hkscs")

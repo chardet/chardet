@@ -175,7 +175,10 @@ here return the same name in all modes.  The four rows marked with an
 asterisk (``Big5``, ``EUC-JP``, ``ISO-2022-JP``, ``SHIFT_JIS``) name a
 narrower codec than the internal one; the display name is used only when
 that codec decodes the examined data, and the internal name is reported
-otherwise.
+otherwise.  ``Big5`` has to read the data the same way as well: it takes
+the 0xC6 and 0xC7 rows that ``big5hkscs`` fills with HKSCS symbols and
+returns ETen kana and Cyrillic there, so a window holding one of those
+pairs is reported as ``big5hkscs``.
 
 .. list-table:: Encoding names by parameter combination
    :header-rows: 1

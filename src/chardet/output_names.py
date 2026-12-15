@@ -21,7 +21,11 @@ from __future__ import annotations
 
 import codecs
 
-from chardet._utils import decodes_completely, decodes_without_error
+from chardet._utils import (
+    _DECODE_CHUNK_SIZE,
+    decodes_completely,
+    decodes_without_error,
+)
 from chardet.enums import EncodingEra
 from chardet.pipeline import DetectionDict
 from chardet.registry import REGISTRY
@@ -179,6 +183,21 @@ NARROWER_DISPLAY_NAMES: frozenset[str] = frozenset(
     {"big5hkscs", "euc_jis_2004", "iso2022_jp_2", "shift_jis_2004"}
 )
 
+#: Lead bytes of the rows a narrowing display codec *reassigns* rather than
+#: drops.  ``big5`` takes every byte pair ``big5hkscs`` takes in the 0xC6 and
+#: 0xC7 rows and returns a different character for 243 of them, because Big5
+#: put the ETen kana and Cyrillic block where HKSCS puts its own symbols:
+#: 0xC6 0xA1 is U+2460 CIRCLED DIGIT ONE to ``big5hkscs`` and U+30FE KATAKANA
+#: VOICED ITERATION MARK to ``big5``.  A clean decode says nothing about
+#: that, so a window holding one of these bytes is held to
+#: :func:`_reads_alike`; one holding neither cannot disagree and keeps the
+#: single decode.  Entries only for pairs that agree on all 128 ASCII bytes,
+#: which leaves out ``shift_jis_2004``: ``shift_jis`` reads 0x5C and 0x7E as
+#: the ASCII characters they are, which is the reading a ``Shift_JIS`` label
+#: means, so there the display name is the better of the two.  A test derives
+#: both the table and the exclusion from the codecs.
+_REASSIGNED_LEAD_BYTES: dict[str, bytes] = {"big5hkscs": b"\xc6\xc7"}
+
 
 def display_codec(encoding: str) -> str:
     """Return the codec that *encoding*'s display name resolves to.
@@ -194,6 +213,45 @@ def display_codec(encoding: str) -> str:
     return codecs.lookup(_COMPAT_NAMES.get(encoding, encoding)).name
 
 
+def _reads_alike(data: bytes, encoding: str, display: str) -> bool:
+    """Return whether *display* reads *data* as the characters *encoding* does.
+
+    Asked of a window that holds a lead byte from
+    :data:`_REASSIGNED_LEAD_BYTES`, where a clean decode is not evidence of
+    anything: both codecs take the bytes and hand back different text.
+
+    Both decoders are fed the same chunks and their output is compared as
+    it arrives, so the transient ``str`` stays bounded the way
+    :func:`~chardet._utils.decodes_without_error` keeps it bounded.
+    ``final=False`` leaves an incomplete sequence at the end deferred, as
+    the tolerant decode does; the two decoders can defer different amounts
+    of it, so each round compares only the output both have produced and
+    carries the rest.
+
+    :param data: The bytes the caller will decode.
+    :param encoding: The internal codec name of the result.
+    :param display: The codec the public name resolves to.
+    :returns: ``True`` if both codecs read *data* as the same characters.
+    """
+    internal_decoder = codecs.getincrementaldecoder(encoding)()
+    display_decoder = codecs.getincrementaldecoder(display)()
+    internal_text = ""
+    display_text = ""
+    try:
+        for pos in range(0, len(data), _DECODE_CHUNK_SIZE):
+            chunk = data[pos : pos + _DECODE_CHUNK_SIZE]
+            internal_text += internal_decoder.decode(chunk, final=False)
+            display_text += display_decoder.decode(chunk, final=False)
+            shared = min(len(internal_text), len(display_text))
+            if internal_text[:shared] != display_text[:shared]:
+                return False
+            internal_text = internal_text[shared:]
+            display_text = display_text[shared:]
+    except UnicodeError:
+        return False
+    return internal_text == display_text
+
+
 def decodes_under_public_name(data: bytes, encoding: str, *, complete: bool) -> bool:
     """Return whether *data* decodes under the name the caller will see.
 
@@ -206,9 +264,14 @@ def decodes_under_public_name(data: bytes, encoding: str, *, complete: bool) -> 
     :param complete: ``True`` when *data* is the caller's whole input: then
         *encoding* itself is checked too, and both checks are strict
         (:func:`~chardet._utils.decodes_completely`), the question the
-        decode-safety flip asks.  ``False`` when *encoding* already passed
-        the tolerant validity check: then only the display codec is
-        checked, tolerating a cut sequence at the end as validity does.
+        decode-safety flip asks: whether the caller's ``.decode()`` raises,
+        and nothing more, since a candidate whose display codec reassigns a
+        row is still reported under its internal name and still decodes.
+        ``False`` when *encoding* already passed the tolerant validity
+        check: then only the display codec is checked, tolerating a cut
+        sequence at the end as validity does, and a window holding a
+        reassigned row's lead byte is checked by :func:`_reads_alike`
+        instead, that decode answering both questions at once.
     :returns: ``True`` if the caller's decode under the public name works.
     """
     if complete:
@@ -217,9 +280,13 @@ def decodes_under_public_name(data: bytes, encoding: str, *, complete: bool) -> 
         return encoding not in NARROWER_DISPLAY_NAMES or decodes_completely(
             data, _COMPAT_NAMES[encoding]
         )
-    return encoding not in NARROWER_DISPLAY_NAMES or decodes_without_error(
-        data, _COMPAT_NAMES[encoding]
-    )
+    if encoding not in NARROWER_DISPLAY_NAMES:
+        return True
+    display = _COMPAT_NAMES[encoding]
+    reassigned = _REASSIGNED_LEAD_BYTES.get(encoding)
+    if reassigned is not None and any(lead in data for lead in reassigned):
+        return _reads_alike(data, encoding, display)
+    return decodes_without_error(data, display)
 
 
 def apply_compat_names(
@@ -234,9 +301,10 @@ def apply_compat_names(
     The internal name is the codec the pipeline validated the data under.
     For the names in :data:`NARROWER_DISPLAY_NAMES` the display name is a
     smaller codec, so when *data* is given the rename applies only if the
-    display codec decodes it; otherwise the internal name stands, which
-    Python's codecs accept as is.  Without *data* the rename is
-    unconditional, as before.
+    display codec decodes it, and reads it the same way where that is a
+    separate question (:func:`decodes_under_public_name`); otherwise the
+    internal name stands, which Python's codecs accept as is.  Without
+    *data* the rename is unconditional, as before.
 
     :param result: A detection result dict containing an ``"encoding"`` key.
     :param data: The bytes *result* was detected from, when known.
