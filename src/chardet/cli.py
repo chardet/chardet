@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import errno
+import os
 import sys
 from pathlib import Path
 
@@ -69,6 +71,18 @@ ISO_TO_LANGUAGE: dict[str, str] = {
 }
 
 
+def _read_stdin(size: int) -> bytes:
+    """Read up to *size* bytes from stdin, or raise ``OSError`` if it is closed.
+
+    Python sets ``sys.stdin`` to ``None`` when the process starts with file
+    descriptor 0 closed, as in ``chardetect - <&-``.  The error is the one
+    the operating system gives for reading a closed descriptor.
+    """
+    if sys.stdin is None:
+        raise OSError(errno.EBADF, os.strerror(errno.EBADF))
+    return sys.stdin.buffer.read(size)
+
+
 def _print_result(
     result: DetectionDict, label: str, *, minimal: bool, language: bool, mime_type: bool
 ) -> None:
@@ -87,7 +101,13 @@ def _print_result(
             desc += f" {iso} ({name})"
         if mime_type:
             desc += f" {result['mime_type'] or 'application/octet-stream'}"
-        print(f"{label}: {desc} with confidence {result['confidence']}")
+        line = f"{label}: {desc} with confidence {result['confidence']}"
+        try:
+            print(line)
+        except UnicodeEncodeError:
+            # A strict output stream may not represent every filename.
+            encoding = sys.stdout.encoding
+            print(line.encode(encoding, errors="backslashreplace").decode(encoding))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -203,7 +223,7 @@ def main(argv: list[str] | None = None) -> None:
             # One byte past the cap lets detect() distinguish truncated
             # input from input that ends exactly at the cap.
             if filepath == "-":
-                data = sys.stdin.buffer.read(DEFAULT_MAX_BYTES + 1)
+                data = _read_stdin(DEFAULT_MAX_BYTES + 1)
             else:
                 with Path(filepath).open("rb") as f:
                     data = f.read(DEFAULT_MAX_BYTES + 1)

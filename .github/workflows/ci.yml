@@ -72,7 +72,11 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.13t", "3.14t", "3.15t"]
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
+        # One version is enough on macOS, where runners can be scarce.
+        include:
+          - python-version: "3.14t"
+            os: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
