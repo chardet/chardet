@@ -147,9 +147,10 @@ def test_cli_stdin_mixed_with_files(
     assert not stdin.closed
 
 
-def test_cli_missing_stdin(
+def test_cli_closed_stdin(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
+    """``chardetect <&-`` starts Python with ``sys.stdin`` set to ``None``."""
     monkeypatch.setattr(sys, "stdin", None)
     with pytest.raises(SystemExit, match="1"):
         main([])
@@ -158,21 +159,12 @@ def test_cli_missing_stdin(
     assert "chardetect: stdin:" in captured.err
 
 
-@pytest.mark.parametrize("source", ["closed", "text-only"])
-def test_cli_unavailable_binary_stdin_continues(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    source: str,
+def test_cli_closed_stdin_continues_with_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
     path = tmp_path / "good.txt"
     path.write_bytes(b"Hello")
-    if source == "closed":
-        stdin = io.TextIOWrapper(io.BytesIO())
-        stdin.close()
-        monkeypatch.setattr(sys, "stdin", stdin)
-    else:
-        monkeypatch.setattr(sys, "stdin", io.StringIO("text only"))
+    monkeypatch.setattr(sys, "stdin", None)
     main(["--minimal", "-", str(path)])
     captured = capsys.readouterr()
     assert captured.out.strip() == "ascii"

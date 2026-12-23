@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import errno
+import os
 import sys
 from pathlib import Path
 
@@ -70,12 +72,15 @@ ISO_TO_LANGUAGE: dict[str, str] = {
 
 
 def _read_stdin(size: int) -> bytes:
-    """Report unavailable binary stdin through the CLI's input error handler."""
-    stream = getattr(sys.stdin, "buffer", None)
-    if stream is None or getattr(stream, "closed", False):
-        msg = "binary input stream is unavailable"
-        raise OSError(msg)
-    return stream.read(size)
+    """Read up to *size* bytes from stdin, or raise ``OSError`` if it is closed.
+
+    Python sets ``sys.stdin`` to ``None`` when the process starts with file
+    descriptor 0 closed, as in ``chardetect - <&-``.  The error is the one
+    the operating system gives for reading a closed descriptor.
+    """
+    if sys.stdin is None:
+        raise OSError(errno.EBADF, os.strerror(errno.EBADF))
+    return sys.stdin.buffer.read(size)
 
 
 def _print_result(
