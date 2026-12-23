@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import codecs
+import encodings.utf_8
+import encodings.utf_8_sig
 from collections.abc import Callable
 
 #: Default maximum number of bytes to examine during detection.
@@ -54,8 +56,8 @@ _UTF8_SECOND_BYTE_RANGE: dict[int, tuple[int, int]] = {
 }
 
 _UTF8_DECODERS: tuple[type[codecs.IncrementalDecoder], ...] = (
-    codecs.getincrementaldecoder("utf-8"),
-    codecs.getincrementaldecoder("utf-8-sig"),
+    encodings.utf_8.IncrementalDecoder,
+    encodings.utf_8_sig.IncrementalDecoder,
 )
 
 
