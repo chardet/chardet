@@ -1,6 +1,21 @@
 Contributing
 ============
 
+What chardet Should Fix
+-----------------------
+
+chardet takes a fix when it gives a wrong answer for input someone could
+plausibly have. The best evidence is a real file, a bug report, or the
+output of a common tool, so please say in the pull request where the
+input comes from.
+
+An input built only to break a rule needs a stronger case. We take a fix
+for one when it is a few lines long and no right answer becomes wrong.
+Otherwise we would rather leave the rule simple.
+
+For ``chardetect``, we fix crashes and lost results. We usually turn down
+new conveniences in how it parses its arguments.
+
 Development Setup
 -----------------
 
