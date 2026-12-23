@@ -23,8 +23,12 @@ order:
    analyzing null-byte patterns. Interleaved null bytes strongly indicate
    UTF-16; groups of three null bytes indicate UTF-32. ASCII records
    separated by nulls, such as ``find -print0`` output, are not UTF-16:
-   when every non-null byte is printable ASCII and fewer than three
-   quarters of the code units carry a null, the pattern is rejected.
+   when fewer than three quarters of the code units carry a null and the
+   data is null-separated printable ASCII, or valid UTF-8 with at least
+   one multi-byte character, the pattern is rejected.
+   A small image or archive can have the same null pattern, so data that
+   starts with one of the signatures in step 4 is reported as that file
+   type instead.
    The result has to decode the whole window, like every other answer.
 
 3. **Escape Sequences** — Identifies escape-based encodings like
@@ -78,7 +82,9 @@ order:
 6. **Markup Charset** — Extracts explicit charset declarations from
    ``<meta charset="...">`` tags and ``http-equiv="Content-Type"``
    content attributes, ``<?xml encoding="..."?>`` processing
-   instructions (in EBCDIC as well as ASCII), and PEP 263
+   instructions (in EBCDIC as well as ASCII), a CSS
+   ``@charset "...";`` rule at the very start of a style sheet (in the
+   exact form CSS Syntax Level 3 requires), and PEP 263
    ``# -*- coding: ... -*-`` cookies in the first two lines of Python
    source, where line 2 counts only when line 1 is blank or a comment.
    Markup declarations are read the way the WHATWG prescan reads them:

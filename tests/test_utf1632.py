@@ -693,6 +693,53 @@ def test_null_separated_paths_not_utf16() -> None:
     assert result is None
 
 
+@pytest.mark.parametrize("repeats", [1, 4])
+@pytest.mark.parametrize(
+    "name", ["caf\u00e9.mp3", "\u6771\u4eac.txt", "\u043e\u0442\u0447\u0451\u0442.pdf"]
+)
+def test_null_separated_paths_with_a_utf8_name(name: str, repeats: int) -> None:
+    """One UTF-8 name in a ``find -print0`` list does not make it UTF-16.
+
+    A short list matters as much as a long one: two bytes of an accented
+    letter are over 2% of a list of four paths.
+    """
+    paths = (
+        b"/home/user/documents/report.txt\x00"
+        b"/home/user/downloads/image.png\x00"
+        b"/home/user/music/song.mp3\x00"
+    ) * repeats
+    data = paths + f"/home/user/{name}\x00".encode()
+    assert detect_utf1632_patterns(data) is None
+    assert chardet.detect(data)["encoding"] == "utf-8"
+
+
+def _table(rule: str, side: str) -> str:
+    """Return a small table ruled with *rule* and *side*."""
+    rows = [
+        "Setting   Description of the setting and its default value",
+        "timeout   Seconds to wait for a reply before giving up",
+        "retries   How many times a failed request is sent again",
+    ]
+    line = rule * 60 + "\n"
+    return line + line.join(f"{side} {row:<56} {side}\n" for row in rows) + line
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-be", "utf-16-le"])
+@pytest.mark.parametrize(("rule", "side"), [("\u2500", "\u2502"), ("\u2501", "\u2503")])
+def test_utf16_ruled_table_is_not_null_separated(
+    rule: str, side: str, encoding: str
+) -> None:
+    """A table ruled with box-drawing characters stays UTF-16.
+
+    U+2500 is the bytes 25 00, so such a table has few enough nulls for the
+    null-separator guard to look at it, and hardly any non-ASCII bytes.
+    """
+    data = _table(rule, side).encode(encoding)
+    result = detect_utf1632_patterns(data)
+    assert result is not None
+    assert result.encoding == encoding
+
+
 def test_real_utf16_be_still_detected() -> None:
     """Real UTF-16-BE text must still be detected after the guard is added."""
     text = "The quick brown fox jumps over the lazy dog."
@@ -832,6 +879,34 @@ def test_utf16_text_with_spaces_keeps_byte_order(encoding: str, name: str) -> No
     assert result.encoding == encoding
     assert result.confidence == DETERMINISTIC_CONFIDENCE
     assert chardet.detect(data)["encoding"] == encoding
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"a":1,"b":[1,2,3],"c":{"d":"e"}}',
+        "Καλημέρα,Γειάσου,Ευχαριστώ.",
+        "=" * 60,
+    ],
+    ids=["json", "greek", "ruled line"],
+)
+def test_utf16_punctuation_without_spaces_keeps_byte_order(
+    encoding: str, text: str
+) -> None:
+    """ASCII punctuation settles the byte order of text with no whitespace."""
+    result = detect_utf1632_patterns(text.encode(encoding))
+    assert result is not None
+    assert result.encoding == encoding
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_utf16_cjk_that_swaps_to_ascii_keeps_byte_order(encoding: str) -> None:
+    """U+7D00 and U+3000 swap to ``}`` and ``0``, which settle nothing."""
+    text = "二十一世紀の日本\u3000新しい世紀の始まり\u3000一九九九年"
+    result = detect_utf1632_patterns(text.encode(encoding))
+    assert result is not None
+    assert result.encoding == encoding
 
 
 def test_utf16_whitespace_does_not_rescue_binary() -> None:

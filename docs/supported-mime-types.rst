@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **62 MIME types** across binary and text
+chardet identifies **63 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -13,7 +13,7 @@ identified them, or default to ``text/plain``.
    * - MIME Type
      - Detection Method
    * - ``application/epub+zip``
-     - ZIP entry (META-INF/container.xml)
+     - ZIP mimetype entry or META-INF/container.xml
    * - ``application/gzip``
      - Magic (1f 8b)
    * - ``application/java-archive``
@@ -120,6 +120,8 @@ identified them, or default to ``text/plain``.
      - Magic (00 00 01 00)
    * - ``image/webp``
      - RIFF subtype (WEBP)
+   * - ``text/css``
+     - Markup charset (CSS ``@charset`` rule)
    * - ``text/html``
      - Markup charset (HTML meta tags)
    * - ``text/plain``

@@ -157,7 +157,7 @@ cat somefile.txt | chardetect
 - **433x faster** than chardet 6.0.0 when compiled, and 1.5x faster than charset-normalizer 3.5.2 overall (1.9x at the median) while being far more accurate
 - **99.7% accuracy:** +18.4pp vs chardet 6.0.0, +14.0pp vs charset-normalizer 3.5.2
 - **Language detection:** 93.1% accuracy across 49 languages, returned with every result
-- **MIME type detection:** identifies 40+ binary file formats (images, audio/video, archives, documents, executables, fonts) via magic number signatures, plus `text/html`, `text/xml`, and `text/x-python` for markup
+- **MIME type detection:** identifies 40+ binary file formats (images, audio/video, archives, documents, executables, fonts) via magic number signatures, plus `text/html`, `text/xml`, `text/css`, and `text/x-python` for markup
 - **Encoding filters:** `include_encodings` and `exclude_encodings` parameters to restrict or exclude specific encodings from the candidate set
 - **99 encodings:** 86 detection targets covering 99 Python codecs, including the EBCDIC, Mac, DOS, and Baltic/Central European families
 - **Optional compiled builds:** mypyc plus a Cython scoring kernel, a further 3x to 5x speedup on CPython, depending on the version

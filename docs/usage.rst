@@ -34,7 +34,8 @@ The result is a dictionary with four keys:
 - ``"mime_type"`` — ``"text/plain"`` for text, a format MIME type such
   as ``"image/png"`` for binary files recognized by their magic number
   signature, and ``"application/octet-stream"`` for other binary data.
-  Markup gets ``"text/html"``, ``"text/xml"``, or ``"text/x-python"``.
+  Markup gets ``"text/html"``, ``"text/xml"``, ``"text/css"``, or
+  ``"text/x-python"``.
 
 Multiple Candidates
 ~~~~~~~~~~~~~~~~~~~

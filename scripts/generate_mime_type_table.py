@@ -124,7 +124,7 @@ _ZIP_SUBTYPES: list[tuple[str, str]] = [
     ),
     ("application/java-archive", "ZIP entry (META-INF/MANIFEST.MF)"),
     ("application/vnd.android.package-archive", "ZIP entry (AndroidManifest.xml)"),
-    ("application/epub+zip", "ZIP entry (META-INF/container.xml)"),
+    ("application/epub+zip", "ZIP mimetype entry or META-INF/container.xml"),
     ("application/x-wheel+zip", "ZIP entry (\\*.dist-info/)"),
     ("application/vnd.oasis.opendocument.text", "ZIP mimetype entry"),
     ("application/vnd.oasis.opendocument.spreadsheet", "ZIP mimetype entry"),
@@ -137,6 +137,7 @@ _TEXT_MIMES: list[tuple[str, str]] = [
     ("text/plain", "Default for text encodings"),
     ("text/html", "Markup charset (HTML meta tags)"),
     ("text/xml", "Markup charset (XML declaration)"),
+    ("text/css", "Markup charset (CSS ``@charset`` rule)"),
     ("text/x-python", "Markup charset (PEP 263 declaration)"),
     ("application/octet-stream", "Default for unknown binary"),
 ]

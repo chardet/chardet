@@ -1,4 +1,4 @@
-"""Stage 1b: charset declarations (HTML/XML/PEP 263) and the answer they give.
+"""Stage 1b: charset declarations (HTML/XML/CSS/PEP 263) and the answer they give.
 
 The module has two seams.  :func:`iter_declarations` is the parser: it
 reads the head of the data and yields every charset declaration it finds,
@@ -60,6 +60,14 @@ _SELF_CONTRADICTING_LABELS = frozenset(
     {"utf-16", "utf-16-be", "utf-16-le", "utf-32", "utf-32-be", "utf-32-le"}
 )
 
+# The WHATWG labels of UTF-16LE and UTF-16BE that neither the registry nor
+# Python's codec registry knows, so :func:`lookup_encoding` cannot resolve
+# them to a UTF-16 name above.  The prescan reads them as UTF-8 like any
+# other UTF-16 label.
+_UNRESOLVED_UTF16_LABELS = frozenset(
+    {"csunicode", "iso-10646-ucs-2", "ucs-2", "unicode", "unicodefeff", "unicodefffe"}
+)
+
 # Labels a browser never decodes the page under: ``utf-7`` is not a WHATWG
 # label at all, and ``hz-gb-2312`` maps to the replacement encoding.  Both
 # decoders turn ASCII that is not markup (``+ADw-script+AD4-``,
@@ -107,6 +115,13 @@ _XML_ENCODING_RE = re.compile(
     % re.escape(_COMMENT_SEPARATOR),
     re.IGNORECASE,
 )
+# CSS Syntax Level 3, "determine the fallback encoding": a style sheet
+# declares its encoding only when its first bytes are exactly
+# ``@charset "`` + label + ``";``, lowercase and with one space, within the
+# first 1024 bytes.  Anything else (``@CHARSET``, single quotes, no space)
+# is not a declaration.
+_CSS_CHARSET_RE = re.compile(rb'@charset "([^"]*)";')
+_CSS_SCAN_LIMIT = 1024
 _META_TAG_RE = re.compile(rb"<meta\b", re.IGNORECASE)
 # Every tag, read with its quoted attribute values stepped over as the WHATWG
 # prescan steps over them, a meta tag's own values included: in ``<img
@@ -177,7 +192,8 @@ class Declaration(NamedTuple):
     :ivar encoding: The registry name the label resolves to under its
         scanner's rule, or ``None`` when no codec answers to the label.
     :ivar mime_type: ``text/xml`` for an XML prolog, ``text/html`` for a
-        meta tag, ``text/x-python`` for a PEP 263 coding cookie.
+        meta tag, ``text/css`` for a CSS ``@charset`` rule,
+        ``text/x-python`` for a PEP 263 coding cookie.
     """
 
     encoding: str | None
@@ -276,6 +292,21 @@ def _pep263_declaration(data: bytes) -> Declaration | None:
     return Declaration(_pep263_encoding(raw_name), "text/x-python")
 
 
+def _css_declaration(data: bytes) -> Declaration | None:
+    """Return the ``@charset`` rule that starts *data*, if it is one.
+
+    The label is resolved as in markup: CSS gets an encoding from it the
+    way the WHATWG prescan does, and reads a UTF-16 label as UTF-8.
+    """
+    match = _CSS_CHARSET_RE.match(data[:_CSS_SCAN_LIMIT])
+    if match is None:
+        return None
+    raw_name = _ascii_label(match.group(1))
+    if raw_name is None:
+        return None
+    return Declaration(_markup_encoding(raw_name) if raw_name else None, "text/css")
+
+
 _COMMENT_SEPARATOR = b"\xff"
 
 
@@ -313,8 +344,11 @@ def _strip_comments(head: bytes) -> bytes:
 
 def _markup_encoding(raw_name: str) -> str | None:
     """Resolve a charset label found in ASCII-compatible markup."""
-    if raw_name.lower() == "x-user-defined":
+    lowered = raw_name.lower()
+    if lowered == "x-user-defined":
         return "cp1252"
+    if lowered in _UNRESOLVED_UTF16_LABELS:
+        return "utf-8"
     encoding = lookup_encoding(raw_name)
     if encoding in _SELF_CONTRADICTING_LABELS:
         return "utf-8"
@@ -379,13 +413,14 @@ def iter_declarations(data: bytes) -> Iterator[Declaration]:
 
     The scan order is the order a reader honors them in:
 
-    1. ``<?xml ... encoding="..."?>``, at the start of the document only
-    2. ``<meta charset="...">`` and ``<meta http-equiv="Content-Type"
+    1. a CSS ``@charset "...";`` rule, at the very start of the data only
+    2. ``<?xml ... encoding="..."?>``, at the start of the document only
+    3. ``<meta charset="...">`` and ``<meta http-equiv="Content-Type"
        content="...; charset=...">`` (also with ``name`` in place of
        ``http-equiv``), in document order
-    3. declarations inside EBCDIC-encoded markup, when the head is
+    4. declarations inside EBCDIC-encoded markup, when the head is
        dominated by high bytes
-    4. PEP 263 ``# -*- coding: ... -*-`` (first two lines only)
+    5. PEP 263 ``# -*- coding: ... -*-`` (first two lines only)
 
     Markup inside ``<!-- -->`` comments is not scanned.  A UTF-16 or UTF-32
     label is read as UTF-8 and ``x-user-defined`` as windows-1252, as in the
@@ -410,6 +445,12 @@ def iter_declarations(data: bytes) -> Iterator[Declaration]:
     """
     if not data:
         return
+
+    # Only the first bytes of the data can be an @charset rule, so markup
+    # quoted further down a style sheet must not come before it.
+    css = _css_declaration(data)
+    if css is not None:
+        yield css
 
     head = _strip_comments(data[:_SCAN_LIMIT])
 

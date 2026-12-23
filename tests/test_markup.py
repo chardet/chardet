@@ -332,6 +332,57 @@ def test_pep263_second_line_after_code_is_not_a_declaration(
     assert detect(data)["encoding"] == "ascii"
 
 
+def test_css_charset_rule_is_a_declaration():
+    data = b'@charset "euc-kr";\nbody { font-family: "x"; }\n'
+    assert _declarations(data) == [Declaration("euc_kr", "text/css")]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b'@CHARSET "euc-kr";\n',  # the rule is case-sensitive
+        b"@charset 'euc-kr';\n",  # only double quotes
+        b'@charset  "euc-kr";\n',  # exactly one space
+        b'@charset "euc-kr" ;\n',
+        b'/* comment */@charset "euc-kr";\n',  # only at the very start
+        b' @charset "euc-kr";\n',
+        b'body {}\n@charset "euc-kr";\n',
+        b'@charset "\xb1\xb8";\n',  # not an ASCII label
+    ],
+)
+def test_css_charset_rule_only_in_its_exact_form(data: bytes):
+    """CSS reads a declaration only from an exact ``@charset "...";`` prefix."""
+    assert _declarations(data) == []
+
+
+def test_css_charset_rule_comes_before_markup_in_a_comment():
+    """The rule has to start the file, so nothing after it outranks it."""
+    css = '@charset "euc-kr";\n/* <meta charset="iso-8859-1"> 제목 */\nbody { color: red; }\n'
+    data = css.encode("euc-kr")
+    assert _declarations(data) == [
+        Declaration("euc_kr", "text/css"),
+        Declaration("iso8859-1", "text/html"),
+    ]
+    result = detect(data)
+    assert result["encoding"] == "EUC-KR"
+    assert result["mime_type"] == "text/css"
+
+
+def test_css_charset_utf16_label_reads_as_utf8():
+    """As in HTML, a UTF-16 label found in ASCII bytes cannot be right."""
+    assert _declarations(b'@charset "utf-16";\n') == [Declaration("utf-8", "text/css")]
+
+
+def test_css_charset_rule_picks_the_encoding():
+    """A short Korean style sheet is no longer read as GB18030."""
+    css = '@charset "euc-kr";\nbody { font-family: "굴림", "돋움"; }\n.title:before { content: "제목"; }\n'
+    data = css.encode("euc-kr")
+    result = detect(data)
+    assert result["encoding"] == "EUC-KR"
+    assert result["mime_type"] == "text/css"
+    assert data.decode(result["encoding"]) == css
+
+
 @pytest.mark.parametrize(
     "first_line", [b"# ordinary comment", b"#!/usr/bin/python", b"", b" \t\f"]
 )
@@ -359,6 +410,7 @@ def test_pep263_cookie_after_code_does_not_override_utf8():
         (b"utf-8-sig", "utf-8"),
         (b"utf_8", "utf-8"),
         (b"cp1251", "cp1251"),
+        (b"euc_jp", "euc_jis_2004"),
     ],
 )
 def test_pep263_names_resolve_like_tokenize(name: bytes, expected: str):
@@ -436,7 +488,21 @@ def test_unclosed_meta_does_not_swallow_the_next_one():
 
 
 @pytest.mark.parametrize(
-    "label", [b"utf-16", b"utf-16le", b"UTF-16BE", b"utf-32", b"utf-32le"]
+    "label",
+    [
+        b"utf-16",
+        b"utf-16le",
+        b"UTF-16BE",
+        b"utf-32",
+        b"utf-32le",
+        # WHATWG labels of UTF-16LE and UTF-16BE that Python has no codec for
+        b"unicode",
+        b"UCS-2",
+        b"csunicode",
+        b"iso-10646-ucs-2",
+        b"unicodefeff",
+        b"unicodeFFFE",
+    ],
 )
 def test_utf16_label_in_ascii_markup_reads_as_utf8(label: bytes):
     """A UTF-16 or UTF-32 label found in ASCII bytes cannot be right.
