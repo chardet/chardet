@@ -402,11 +402,11 @@ def iter_declarations(data: bytes) -> Iterator[Declaration]:
 
     The scan order is the order a reader honors them in:
 
-    1. ``<?xml ... encoding="..."?>``, at the start of the document only
-    2. ``<meta charset="...">`` and ``<meta http-equiv="Content-Type"
+    1. a CSS ``@charset "...";`` rule, at the very start of the data only
+    2. ``<?xml ... encoding="..."?>``, at the start of the document only
+    3. ``<meta charset="...">`` and ``<meta http-equiv="Content-Type"
        content="...; charset=...">`` (also with ``name`` in place of
        ``http-equiv``), in document order
-    3. a CSS ``@charset "...";`` rule, at the very start of the data only
     4. declarations inside EBCDIC-encoded markup, when the head is
        dominated by high bytes
     5. PEP 263 ``# -*- coding: ... -*-`` (first two lines only)
@@ -435,6 +435,12 @@ def iter_declarations(data: bytes) -> Iterator[Declaration]:
     if not data:
         return
 
+    # Only the first bytes of the data can be an @charset rule, so markup
+    # quoted further down a style sheet must not come before it.
+    css = _css_declaration(data)
+    if css is not None:
+        yield css
+
     head = _strip_comments(data[:_SCAN_LIMIT])
 
     match = _XML_ENCODING_RE.match(head)
@@ -449,10 +455,6 @@ def iter_declarations(data: bytes) -> Iterator[Declaration]:
         raw_name = _ascii_label(raw)
         if raw_name is not None:
             yield Declaration(_markup_encoding(raw_name), "text/html")
-
-    css = _css_declaration(data)
-    if css is not None:
-        yield css
 
     yield from _iter_ebcdic_declarations(data)
 

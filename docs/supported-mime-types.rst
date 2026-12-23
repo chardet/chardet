@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **62 MIME types** across binary and text
+chardet identifies **63 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.

@@ -355,6 +355,19 @@ def test_css_charset_rule_only_in_its_exact_form(data: bytes):
     assert _declarations(data) == []
 
 
+def test_css_charset_rule_comes_before_markup_in_a_comment():
+    """The rule has to start the file, so nothing after it outranks it."""
+    css = '@charset "euc-kr";\n/* <meta charset="iso-8859-1"> 제목 */\nbody { color: red; }\n'
+    data = css.encode("euc-kr")
+    assert _declarations(data) == [
+        Declaration("euc_kr", "text/css"),
+        Declaration("iso8859-1", "text/html"),
+    ]
+    result = detect(data)
+    assert result["encoding"] == "EUC-KR"
+    assert result["mime_type"] == "text/css"
+
+
 def test_css_charset_utf16_label_reads_as_utf8():
     """As in HTML, a UTF-16 label found in ASCII bytes cannot be right."""
     assert _declarations(b'@charset "utf-16";\n') == [Declaration("utf-8", "text/css")]
