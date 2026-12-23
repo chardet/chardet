@@ -102,8 +102,8 @@ The measured differences:
   (``encoding=None``), but chardet also identifies *what* the file is:
   every result carries a ``mime_type``, matched against 40+ magic-number
   signatures for images, audio/video, archives, documents, executables,
-  and fonts, plus ``text/html``, ``text/xml``, and ``text/x-python`` for
-  markup (see :doc:`supported-mime-types`).  charset-normalizer offers
+  and fonts, plus ``text/html``, ``text/xml``, ``text/css``, and
+  ``text/x-python`` for markup (see :doc:`supported-mime-types`).  charset-normalizer offers
   ``is_binary()``, a yes/no answer with no type identification.
 
 How is chardet different from cchardet?

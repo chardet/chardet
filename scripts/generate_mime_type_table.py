@@ -137,6 +137,7 @@ _TEXT_MIMES: list[tuple[str, str]] = [
     ("text/plain", "Default for text encodings"),
     ("text/html", "Markup charset (HTML meta tags)"),
     ("text/xml", "Markup charset (XML declaration)"),
+    ("text/css", "Markup charset (CSS ``@charset`` rule)"),
     ("text/x-python", "Markup charset (PEP 263 declaration)"),
     ("application/octet-stream", "Default for unknown binary"),
 ]
