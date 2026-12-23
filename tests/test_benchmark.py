@@ -155,6 +155,10 @@ _HAS_MYPYC = any(Path(chardet.__file__).parent.rglob("*.so")) or any(
     Path(chardet.__file__).parent.rglob("*.pyd")
 )
 _MIN_SPEEDUP = 2.5 if _HAS_MYPYC else 1.5
+# Counting bigrams in C sped up the statistical reference and took UTF-16's
+# usual ratio from 3.5x to 2.6x pure (2.4x compiled), and a CI job under
+# coverage has measured 1.2x.  It still has to beat the reference.
+_MIN_SPEEDUP_UTF16 = 2.0 if _HAS_MYPYC else 1.0
 
 
 @pytest.mark.parametrize(
@@ -181,8 +185,9 @@ def test_ratio_fast_vs_statistical(label: str, fast_data: bytes):
     fast = _median_time(lambda: chardet.detect(fast_data), _ITERS_RATIO)
     slow = _median_time(lambda: chardet.detect(_STATISTICAL_RATIO_DATA), _ITERS_RATIO)
     ratio = slow / fast
-    assert ratio >= _MIN_SPEEDUP, (
-        f"{label} not fast enough vs statistical: {ratio:.1f}x (need {_MIN_SPEEDUP}x)"
+    needed = _MIN_SPEEDUP_UTF16 if label == "UTF-16" else _MIN_SPEEDUP
+    assert ratio >= needed, (
+        f"{label} not fast enough vs statistical: {ratio:.1f}x (need {needed}x)"
     )
 
 
