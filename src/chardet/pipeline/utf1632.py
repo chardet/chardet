@@ -54,6 +54,13 @@ _QUALITY_TIE_MARGIN = 0.05
 # considered text rather than binary data.
 _MIN_PRINTABLE_FRACTION = 0.7
 
+# ASCII characters that settle the byte order when only one reading has them:
+# whitespace, and the punctuation whose byte-swapped twin is rare in real text
+# (``,`` is U+2C00, ``=`` is U+3D00).  Digits and brackets are left out because
+# theirs are not: ``0`` is U+3000 IDEOGRAPHIC SPACE, and ``}`` is U+7D00, the
+# second character of the Japanese word for "century".
+_BYTE_ORDER_MARKERS: frozenset[str] = frozenset(" \t\n\r!\"'(),-./:;<=>?")
+
 # Maximum null fraction (in the candidate null-byte position) below which
 # the data is checked for a null-separator pattern.  If the null fraction
 # is below this AND all non-null bytes are printable ASCII, the candidate
@@ -204,8 +211,9 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
 
     The null pattern only establishes that the data is UTF-16-like.  Byte
     order is chosen by decoding both ways: when only one reading has ASCII
-    whitespace, that reading wins, and otherwise the text-quality scores
-    decide, with the null signal breaking near-ties (see below).
+    whitespace or punctuation, that reading wins, and otherwise the
+    text-quality scores decide, with the null signal breaking near-ties (see
+    below).
     """
     sample_len = min(len(data), _SAMPLE_SIZE)
     sample_len -= sample_len % 2
@@ -243,10 +251,10 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
     # text with no ASCII at all, the only null bytes come from the *low*
     # byte of characters like U+4E00, which sit in the opposite parity
     # position and vote for the swapped byte order.  Decode both ways and
-    # let the text decide: ASCII whitespace first, then text quality.  Sides
-    # are visited in null-signal order and a challenger must win on quality
-    # by a clear margin, so noisy near-ties keep the answer the null pattern
-    # chose.
+    # let the text decide: ASCII whitespace and punctuation first, then text
+    # quality.  Sides are visited in null-signal order and a challenger must
+    # win on quality by a clear margin, so noisy near-ties keep the answer
+    # the null pattern chose.
     sides = [("utf-16-le", le_frac, le_qualified), ("utf-16-be", be_frac, be_qualified)]
     if be_frac > le_frac:
         sides.reverse()
@@ -266,23 +274,24 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
         if _looks_like_text(text):
             readings.append((encoding, qualified, text))
 
-    # ASCII whitespace in only one reading settles the byte order.
-    # Byte-swapped, a space reads as U+2000 EN QUAD and a line feed as the
-    # unassigned U+0A00, so the wrong order of text that has spaces or line
-    # breaks has none, while the letter-density score below can prefer it:
-    # most swapped ASCII punctuation and digits land on CJK ideographs and
-    # count as letters, and Thai's vowel and tone marks push the right
-    # reading over the combining-mark cap.  Pure CJK text, the case the
-    # quality comparison exists for, normally has no ASCII whitespace in
-    # either reading, so it still goes to the comparison.  The exception is
+    # ASCII whitespace or punctuation in only one reading settles the byte
+    # order.  Byte-swapped, a space reads as U+2000 EN QUAD and a line feed
+    # as the unassigned U+0A00, so the wrong order of text that has spaces or
+    # line breaks has none, while the letter-density score below can prefer
+    # it: most swapped ASCII punctuation and digits land on CJK ideographs
+    # and count as letters, and Thai's vowel and tone marks push the right
+    # reading over the combining-mark cap.  Punctuation covers text without
+    # spaces, such as compact JSON.  Pure CJK text, the case the quality
+    # comparison exists for, normally has neither in either reading, so it
+    # still goes to the comparison.  The exception is
     # U+2000 itself, which swaps to a space: text whose only separators are
     # EN QUADs can come back in the wrong order.  A sole survivor skips the
     # quality floor, so a reading with too many control or unassigned
     # characters (binary such as a 16-bit integer array) does not get to
     # settle it.
-    spaced = [r for r in readings if _has_ascii_whitespace(r[2])]
-    if len(spaced) == 1 and not _has_many_controls(spaced[0][2]):
-        readings = spaced
+    marked = [r for r in readings if _has_byte_order_marker(r[2])]
+    if len(marked) == 1 and not _has_many_controls(marked[0][2]):
+        readings = marked
 
     best_encoding: str | None = None
     best_quality = -2.0
@@ -323,10 +332,9 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
     return None
 
 
-def _has_ascii_whitespace(text: str) -> bool:
-    """Return True if *text* holds an ASCII space, tab, line feed, or CR."""
-    sample = text[:500]
-    return " " in sample or "\n" in sample or "\r" in sample or "\t" in sample
+def _has_byte_order_marker(text: str) -> bool:
+    """Return True if *text* holds one of :data:`_BYTE_ORDER_MARKERS`."""
+    return not _BYTE_ORDER_MARKERS.isdisjoint(text[:500])
 
 
 def _has_many_controls(text: str) -> bool:
