@@ -800,12 +800,19 @@ def test_utf16_le_pure_cjk_no_ascii_keeps_byte_order() -> None:
 # density.  Swapped, ASCII punctuation and digits land on CJK ideographs
 # (``<`` is U+3C00, ``,`` is U+2C00) and count as letters, while the right
 # reading counts them as punctuation; Thai's vowel and tone marks push its
-# right reading over the combining-mark cap.  All three carry ASCII spaces,
-# which only the right byte order reads as spaces.
+# right reading over the combining-mark cap.  Khmer's zero-width word breaks
+# and Hebrew's direction marks are format characters, which are not evidence
+# of binary data.  All of them carry ASCII spaces, which only the right byte
+# order reads as spaces.
 _SWAP_PRONE_TEXTS = {
     "greek": "Γειά σου κόσμε, τι κάνεις σήμερα;",
     "markup": "<html>\n <head>\n  <title> ISO-8859-5 </title>\n </head>\n\n <body>",
     "thai": "อีกหนึ่งการเดินทางของผมในทริปนี้ กับการไปเยือนหมู่บ้านเล็กๆ ",
+    "khmer": (
+        "ខ្ញុំ\u200bទៅ\u200bផ្សារ ថ្មី\u200bទិញ\u200bត្រី និង\u200bបន្លែ "
+        "ហើយ\u200bត្រឡប់\u200bមក\u200bផ្ទះ វិញ"
+    ),
+    "hebrew": "\u200fMac \u200fזה",
 }
 
 

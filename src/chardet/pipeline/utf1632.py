@@ -203,8 +203,9 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
     small null-byte fraction in alternating positions is a strong signal.
 
     The null pattern only establishes that the data is UTF-16-like.  Byte
-    order is always chosen by decoding both ways and comparing text-quality
-    scores, with the null signal breaking near-ties (see below).
+    order is chosen by decoding both ways: when only one reading has ASCII
+    whitespace, that reading wins, and otherwise the text-quality scores
+    decide, with the null signal breaking near-ties (see below).
     """
     sample_len = min(len(data), _SAMPLE_SIZE)
     sample_len -= sample_len % 2
@@ -242,9 +243,10 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
     # text with no ASCII at all, the only null bytes come from the *low*
     # byte of characters like U+4E00, which sit in the opposite parity
     # position and vote for the swapped byte order.  Decode both ways and
-    # let text quality decide.  Sides are visited in null-signal order and
-    # a challenger must win by a clear margin, so noisy near-ties keep the
-    # answer the null pattern chose.
+    # let the text decide: ASCII whitespace first, then text quality.  Sides
+    # are visited in null-signal order and a challenger must win on quality
+    # by a clear margin, so noisy near-ties keep the answer the null pattern
+    # chose.
     sides = [("utf-16-le", le_frac, le_qualified), ("utf-16-be", be_frac, be_qualified)]
     if be_frac > le_frac:
         sides.reverse()
@@ -264,19 +266,22 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
         if _looks_like_text(text):
             readings.append((encoding, qualified, text))
 
-    # ASCII whitespace settles the byte order outright.  Byte-swapped, a
-    # space reads as U+2000 EN QUAD and a line feed as the unassigned
-    # U+0A00, so the wrong order of text that has spaces or line breaks has
-    # none, while the letter-density score below can prefer it: swapped
-    # ASCII punctuation and digits land on CJK ideographs and count as
-    # letters, and Thai's vowel and tone marks push the right reading over
-    # the combining-mark cap.  Pure CJK text, the case the quality
-    # comparison exists for, has no ASCII whitespace in either reading, so
-    # it still goes to the comparison.  A sole survivor skips the quality
-    # floor, so a reading that is mostly control or unassigned characters
-    # (binary such as a 16-bit integer array) does not get to settle it.
+    # ASCII whitespace in only one reading settles the byte order.
+    # Byte-swapped, a space reads as U+2000 EN QUAD and a line feed as the
+    # unassigned U+0A00, so the wrong order of text that has spaces or line
+    # breaks has none, while the letter-density score below can prefer it:
+    # most swapped ASCII punctuation and digits land on CJK ideographs and
+    # count as letters, and Thai's vowel and tone marks push the right
+    # reading over the combining-mark cap.  Pure CJK text, the case the
+    # quality comparison exists for, normally has no ASCII whitespace in
+    # either reading, so it still goes to the comparison.  The exception is
+    # U+2000 itself, which swaps to a space: text whose only separators are
+    # EN QUADs can come back in the wrong order.  A sole survivor skips the
+    # quality floor, so a reading with too many control or unassigned
+    # characters (binary such as a 16-bit integer array) does not get to
+    # settle it.
     spaced = [r for r in readings if _has_ascii_whitespace(r[2])]
-    if len(spaced) == 1 and not _mostly_control(spaced[0][2]):
+    if len(spaced) == 1 and not _has_many_controls(spaced[0][2]):
         readings = spaced
 
     best_encoding: str | None = None
@@ -324,16 +329,20 @@ def _has_ascii_whitespace(text: str) -> bool:
     return " " in sample or "\n" in sample or "\r" in sample or "\t" in sample
 
 
-def _mostly_control(text: str) -> bool:
+def _has_many_controls(text: str) -> bool:
     """Return True if over 10% of *text* is control or unassigned characters.
 
-    Tabs and line breaks do not count.  The 10% matches the control cap in
-    :func:`_text_quality`.
+    Tabs and line breaks do not count, and neither do format characters
+    (category ``Cf``): Khmer marks word breaks with U+200B ZERO WIDTH SPACE,
+    and right-to-left text carries direction marks.  The 10% matches the
+    control cap in :func:`_text_quality`, which does count them.
     """
     sample = text[:500]
-    controls = sum(
-        1 for c in sample if c not in "\n\r\t" and unicodedata.category(c)[0] == "C"
-    )
+    controls = 0
+    for c in sample:
+        category = unicodedata.category(c)
+        if category[0] == "C" and category != "Cf" and c not in "\n\r\t":
+            controls += 1
     return controls > 0.1 * len(sample)
 
 
