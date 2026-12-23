@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import codecs
+import encodings.utf_8
+import encodings.utf_8_sig
 from collections.abc import Callable
 
 #: Default maximum number of bytes to examine during detection.
@@ -39,6 +41,32 @@ MINIMUM_THRESHOLD: float = 0.20
 #: anything, so an unbounded stream of bogus names (a charset declaration in
 #: markup is attacker-controlled) cannot grow it.
 _INCREMENTAL_DECODERS: dict[str, Callable[..., codecs.IncrementalDecoder]] = {}
+
+# Second-byte range of UTF-8 lead bytes whose first continuation is narrower
+# than 0x80..0xBF: E0/F0 forbid overlongs, ED forbids surrogates, F4 forbids
+# code points above U+10FFFF.  Any other multi-byte lead takes 0x80..0xBF.
+# CPython's incremental UTF-8 decoders defer ``ED A0``..``ED BF`` with
+# ``final=False`` where PyPy raises immediately; checking the deferred tail
+# keeps verdicts identical across interpreters and pipeline stages.
+_UTF8_SECOND_BYTE_RANGE: dict[int, tuple[int, int]] = {
+    0xE0: (0xA0, 0xBF),
+    0xED: (0x80, 0x9F),
+    0xF0: (0x90, 0xBF),
+    0xF4: (0x80, 0x8F),
+}
+
+_UTF8_DECODERS: tuple[type[codecs.IncrementalDecoder], ...] = (
+    encodings.utf_8.IncrementalDecoder,
+    encodings.utf_8_sig.IncrementalDecoder,
+)
+
+
+def is_valid_utf8_pending(pending: bytes) -> bool:
+    """Return ``False`` if a deferred UTF-8 prefix can never complete validly."""
+    if len(pending) >= 2:
+        lo, hi = _UTF8_SECOND_BYTE_RANGE.get(pending[0], (0x80, 0xBF))
+        return lo <= pending[1] <= hi
+    return True
 
 
 def _incremental_decoder(
@@ -121,6 +149,10 @@ def decodes_without_error(data: bytes, encoding: str) -> bool:
                 decoder.decode(data[pos : pos + _DECODE_CHUNK_SIZE], final=False)
     except UnicodeError:
         return False
+    if isinstance(decoder, _UTF8_DECODERS):
+        pending = decoder.getstate()[0]
+        if pending and not is_valid_utf8_pending(pending):
+            return False
     return True
 
 
@@ -176,6 +208,10 @@ def dangling_tail_with_ascii_prefix(data: bytes, encoding: str) -> bool:
         return False
     if not text or not text.isascii():
         return False
+    if isinstance(decoder, _UTF8_DECODERS):
+        pending = decoder.getstate()[0]
+        if pending and not is_valid_utf8_pending(pending):
+            return False
     try:
         decoder.decode(b"", final=True)
     except UnicodeError:
