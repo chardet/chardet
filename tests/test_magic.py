@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import io
 import struct
+import tarfile
+import zipfile
 
 import pytest
 
@@ -253,6 +256,97 @@ def test_detect_magic_bm_tar_member_is_tar(name: bytes) -> None:
     result = detect_magic(data)
     assert result is not None
     assert result.mime_type == "application/x-tar"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "MZreadme.txt",
+        "MZ" + "a" * 62,  # fills the DOS header, e_lfanew included
+        "MZ" + "a" * 80 + ".txt",
+        "ID3notes.txt",
+        "%PDF-report.txt",
+        "PAR1.csv",
+    ],
+)
+@pytest.mark.parametrize("archive_format", [tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT])
+def test_tar_member_signature_does_not_override_archive(
+    name: str, archive_format: int
+) -> None:
+    header = tarfile.TarInfo(name).tobuf(format=archive_format)
+    result = detect_magic(header)
+    assert result is not None
+    assert result.mime_type == "application/x-tar"
+
+
+def test_tar_with_legacy_signed_checksum_takes_precedence() -> None:
+    header = bytearray(
+        tarfile.TarInfo("ID3-caf\u00e9.txt").tobuf(format=tarfile.USTAR_FORMAT)
+    )
+    header[148:156] = b" " * 8
+    checksum = sum(byte if byte < 128 else byte - 256 for byte in header)
+    header[148:156] = f"{checksum:06o}\0 ".encode("ascii")
+    result = detect_magic(bytes(header))
+    assert result is not None
+    assert result.mime_type == "application/x-tar"
+
+
+@pytest.mark.parametrize("checksum", [b"invalid!", b"000000\0 "])
+def test_tar_marker_without_valid_checksum_does_not_override_png(
+    checksum: bytes,
+) -> None:
+    data = bytearray(512)
+    data[:8] = b"\x89PNG\r\n\x1a\n"
+    data[148:156] = checksum
+    data[257:263] = b"ustar\0"
+    result = detect_magic(bytes(data))
+    assert result is not None
+    assert result.mime_type == "image/png"
+
+
+def _portable_executable() -> bytes:
+    data = bytearray(1024)
+    data[:2] = b"MZ"
+    data[60:64] = struct.pack("<I", 0x200)
+    data[0x200:0x204] = b"PE\x00\x00"
+    return bytes(data)
+
+
+def _jar() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("META-INF/MANIFEST.MF", bytes(600))
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("data", "mime_type"),
+    [
+        (_portable_executable(), "application/vnd.microsoft.portable-executable"),
+        (b"\x7fELF\x02\x01\x01", "application/x-elf"),
+        (b"%PDF-1.7\n%", "application/pdf"),
+        (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", "image/png"),
+        (_jar(), "application/java-archive"),
+        (b"\x1f\x8b\x08\x04", "application/gzip"),
+        (b"dex\n035\x00", "application/vnd.android.dex"),
+    ],
+)
+def test_tar_header_stamped_into_another_format(data: bytes, mime_type: str) -> None:
+    """A valid TAR header does not hide what the file really is.
+
+    The bytes a TAR header needs are free in all of these formats, so a
+    caller that screens uploads on ``mime_type`` must still see the
+    executable.
+    """
+    stamped = bytearray(data.ljust(512, b"\x00"))
+    stamped[257:265] = b"ustar\x0000"
+    stamped[148:156] = b" " * 8
+    stamped[148:156] = b"%06o\x00 " % sum(stamped[:512])
+    # tarfile checks the checksum, so this raises if the stamp is not valid.
+    tarfile.TarInfo.frombuf(bytes(stamped[:512]), "latin-1", "strict")
+    result = detect_magic(bytes(stamped))
+    assert result is not None
+    assert result.mime_type == mime_type
 
 
 def _make_zip_local_entry(filename: bytes, content: bytes = b"") -> bytes:

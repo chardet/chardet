@@ -42,6 +42,14 @@ def _has_valid_hz_regions(data: bytes, max_start: int, max_end: int) -> bool:
         begin = data.find(b"~{", start)
         if begin == -1 or begin >= max_start:
             return False
+        # In ASCII mode ``~~`` is a literal tilde, so an even run of tildes
+        # before ``{`` is escaped literals rather than a shift into GB mode.
+        i = begin - 1
+        while i >= start and data[i] == 0x7E:
+            i -= 1
+        if (begin - i) % 2 == 0:
+            start = begin + 2
+            continue
         end = data.find(b"~}", begin + 2, max_end)
         if end == -1:
             return False
@@ -142,6 +150,8 @@ _EMAIL_DOMAIN: frozenset[int] = frozenset(
 )
 # Longest local part RFC 5321 allows, which bounds the scan for the ``@``.
 _EMAIL_LOCAL_MAX: int = 64
+# Longest label RFC 1035 allows, which bounds the scan for the dot after it.
+_EMAIL_LABEL_MAX: int = 63
 
 
 def _is_email_subaddress(data: bytes, pos: int) -> bool:
@@ -152,8 +162,8 @@ def _is_email_subaddress(data: bytes, pos: int) -> bool:
     that can pass every UTF-7 check by accident (``+API`` decodes to one
     Latin-1 letter).  The shape asked for is a local-part byte before the
     ``+``, local-part bytes up to an ``@``, and a domain with a dot in it.
-    The scan stops at the longest local part an address may have, so it
-    costs a constant amount per ``+``.
+    The scan stops at the longest local part and the longest first label
+    an address may have, so it costs a constant amount per ``+``.
     """
     if pos == 0 or data[pos - 1] not in _EMAIL_LOCAL:
         return False
@@ -166,7 +176,8 @@ def _is_email_subaddress(data: bytes, pos: int) -> bool:
         return False
     i += 1
     label = i
-    while i < n and data[i] in _EMAIL_DOMAIN:
+    stop = min(n, i + _EMAIL_LABEL_MAX)
+    while i < stop and data[i] in _EMAIL_DOMAIN:
         i += 1
     if i == label or i + 1 >= n or data[i] != 0x2E:  # '.'
         return False
@@ -480,8 +491,8 @@ def _has_valid_utf7_sequences(data: bytes, max_start: int, max_end: int) -> bool
 def _iso2022_variant(data: bytes) -> tuple[str, str] | None:
     """Name the ISO-2022 variant whose designations appear in *data*.
 
-    :returns: ``(encoding, language)`` or ``None`` when no designation is
-        present.
+    :returns: ``(encoding, language)``, or ``None`` when *data* designates
+        no charset, or only a G2 one that no SS2 ever uses.
     """
     # ISO-2022-JP-2004: JIS X 0213 designations are unique to this variant.
     # Python's codec reads the 2004 plane-1 (Q) and plane-2 (P) designations
@@ -509,9 +520,27 @@ def _iso2022_variant(data: bytes) -> tuple[str, str] | None:
         # decodes all base sequences correctly.
         return "iso2022_jp_2", "ja"
 
-    # ISO-2022-KR: ESC sequence for KS C 5601
+    # ISO-2022-KR: ESC sequence for KS C 5601.  Checked before the JP-2
+    # designations below: before Python 3.15.3 the iso2022_kr codec also
+    # accepts ESC $ ( C, while iso2022_jp_2 passes the SO/SI shifts of a KR
+    # stream through as text, so the decode gate would not catch the mix-up.
     if b"\x1b$)C" in data:
         return "iso2022_kr", "ko"
+
+    # ISO-2022-JP-2: GB 2312 and KS X 1001.  RFC 1554 writes the GB 2312
+    # designation as ESC $ A; Python's encoder writes ESC $ ( A.  With no JIS
+    # designation in the data, the one charset used names the language.
+    has_gb2312 = b"\x1b$A" in data or b"\x1b$(A" in data
+    has_ksx1001 = b"\x1b$(C" in data
+    if has_gb2312 or has_ksx1001:
+        if has_gb2312 and has_ksx1001:
+            return "iso2022_jp_2", "ja"
+        return "iso2022_jp_2", "zh" if has_gb2312 else "ko"
+
+    # ISO-2022-JP-2: ISO-8859-1 and ISO-8859-7 are designated to G2, which
+    # only emits characters through SS2 (ESC N).
+    if (b"\x1b.A" in data or b"\x1b.F" in data) and b"\x1bN" in data:
+        return "iso2022_jp_2", "ja"
 
     return None
 
@@ -534,7 +563,10 @@ def detect_escape_encoding(data: bytes) -> DetectionResult | None:
     if not has_esc and not has_tilde and not has_plus:
         return None
 
-    if has_esc:
+    # ISO-2022 is a 7-bit format.  Python's codecs copy every byte through
+    # after an escape they do not know, such as a terminal color code, so the
+    # decode gate alone would pass UTF-8 text that mentions a designation.
+    if has_esc and data.isascii():
         variant = _iso2022_variant(data)
         if variant is not None and decodes_without_error(data, variant[0]):
             return DetectionResult(

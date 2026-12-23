@@ -175,7 +175,12 @@ here return the same name in all modes.  The four rows marked with an
 asterisk (``Big5``, ``EUC-JP``, ``ISO-2022-JP``, ``SHIFT_JIS``) name a
 narrower codec than the internal one; the display name is used only when
 that codec decodes the examined data, and the internal name is reported
-otherwise.
+otherwise.  ``Big5`` also has to give the same text.  Python's ``big5``
+and ``big5hkscs`` codecs both decode 243 byte pairs, such as the ones for
+circled digits and kana, to different characters.  Browsers read them the
+way ``big5hkscs`` does, so data holding one of those pairs is reported as
+``big5hkscs``.  Text that was written with Python's own ``big5`` codec
+and uses those characters is read wrongly as a result.
 
 .. list-table:: Encoding names by parameter combination
    :header-rows: 1
