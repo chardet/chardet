@@ -66,11 +66,11 @@ def _small_zip() -> bytes:
 
 #: Small valid files whose null bytes also pass for BOM-less UTF-16.
 _FILES_THAT_READ_AS_UTF16 = {
-    # A 1x1 white grayscale PNG, with its pixel in a stored deflate block.
+    # A 1x1 black RGB PNG.
     "image/png": bytes.fromhex(
-        "89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b"
-        "550000000d494441547801010200fdff00ff01010100608712b5000000004945"
-        "4e44ae426082"
+        "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753"
+        "de0000000c49444154789c63606060000000040001f61738550000000049454e"
+        "44ae426082"
     ),
     # An 8x8 GIF with a four-color palette, encoding only its first pixel.
     "image/gif": bytes.fromhex(
