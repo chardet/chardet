@@ -6,7 +6,7 @@ import itertools
 
 import pytest
 
-from chardet import detect
+from chardet import UniversalDetector, detect, detect_all
 from chardet._utils import _DECODE_CHUNK_SIZE
 from chardet.output_names import (
     _COMPAT_NAMES,
@@ -16,6 +16,7 @@ from chardet.output_names import (
     apply_compat_names,
     apply_legacy_rename,
     apply_preferred_superset,
+    avoid_yen_sign_codec,
     decodes_under_public_name,
     display_codec,
 )
@@ -393,3 +394,70 @@ def test_detect_reports_a_name_that_reads_the_hkscs_rows() -> None:
     reported = detect(data)["encoding"]
     assert reported is not None
     assert data.decode(reported) == data.decode("big5hkscs")
+
+
+_KANJI = "日本語の文章"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ((_KANJI + "C:\\DOS").encode("cp932"), "cp932"),
+        ((_KANJI + "~user").encode("cp932"), "cp932"),
+        # No ASCII backslash or tilde: both codecs read the same text.
+        (_KANJI.encode("cp932"), "shift_jis_2004"),
+        # 0x5C and 0x7E here are the second bytes of kanji.
+        ("表能ソミ".encode("cp932"), "shift_jis_2004"),
+        # U+2000B is in JIS X 0213, at a position CP932 leaves undefined.
+        (b"\\" + "𠀋".encode("shift_jis_2004"), "shift_jis_2004"),
+    ],
+    ids=["backslash", "tilde", "neither", "trail bytes", "not cp932"],
+)
+def test_avoid_yen_sign_codec(data: bytes, expected: str) -> None:
+    """``shift_jis_2004`` is replaced only where it would garble ASCII."""
+    data.decode("shift_jis_2004")
+    result = avoid_yen_sign_codec({"encoding": "shift_jis_2004"}, data)
+    assert result["encoding"] == expected
+
+
+def test_avoid_yen_sign_codec_sees_past_the_first_chunk() -> None:
+    data = b"a" * _DECODE_CHUNK_SIZE + b"\\"
+    result = avoid_yen_sign_codec({"encoding": "shift_jis_2004"}, data)
+    assert result["encoding"] == "cp932"
+
+
+def test_avoid_yen_sign_codec_leaves_other_encodings_alone() -> None:
+    assert avoid_yen_sign_codec({"encoding": "euc_kr"}, b"\\")["encoding"] == "euc_kr"
+
+
+_DECLARED_SHIFT_JIS = (
+    '<meta charset="shift_jis"><p>' + _KANJI * 5 + " C:\\DOS\\README</p>"
+).encode("cp932")
+
+
+def test_raw_shift_jis_name_keeps_the_backslash() -> None:
+    """Every entry point reports a raw name that reads 0x5C as a backslash."""
+    detector = UniversalDetector(compat_names=False)
+    detector.feed(_DECLARED_SHIFT_JIS)
+    results = [
+        detect(_DECLARED_SHIFT_JIS, compat_names=False),
+        detect_all(_DECLARED_SHIFT_JIS, compat_names=False)[0],
+        detector.close(),
+    ]
+    for result in results:
+        assert result["encoding"] == "cp932"
+        assert "C:\\DOS" in _DECLARED_SHIFT_JIS.decode(result["encoding"])
+
+
+def test_raw_shift_jis_name_respects_the_filters() -> None:
+    """CP932 is not reported to a caller who ruled it out."""
+    for options in (
+        {"include_encodings": ["shift_jis_2004"]},
+        {"exclude_encodings": ["cp932"]},
+    ):
+        result = detect(_DECLARED_SHIFT_JIS, compat_names=False, **options)
+        assert result["encoding"] == "shift_jis_2004"
+
+
+def test_default_shift_jis_name_is_unchanged() -> None:
+    assert detect(_DECLARED_SHIFT_JIS)["encoding"] == "SHIFT_JIS"

@@ -120,6 +120,22 @@ def _remap_encoding(result: DetectionDict, mapping: dict[str, str]) -> Detection
     return result
 
 
+def _filters_allow(
+    encoding: str,
+    include_encodings: frozenset[str] | None,
+    exclude_encodings: frozenset[str] | None,
+    encoding_era: EncodingEra,
+) -> bool:
+    """Return whether the caller's filters let a remap report *encoding*."""
+    if include_encodings is not None and encoding not in include_encodings:
+        return False
+    if exclude_encodings is not None and encoding in exclude_encodings:
+        return False
+    # A rebound table may name a codec the registry does not list.
+    info = REGISTRY.get(encoding)
+    return info is None or bool(info.era & encoding_era)
+
+
 def apply_preferred_superset(
     result: DetectionDict,
     data: bytes | None = None,
@@ -154,15 +170,9 @@ def apply_preferred_superset(
     if not isinstance(enc, str):
         return result
     superset = PREFERRED_SUPERSET.get(enc)
-    if superset is None:
-        return result
-    if include_encodings is not None and superset not in include_encodings:
-        return result
-    if exclude_encodings is not None and superset in exclude_encodings:
-        return result
-    # A rebound table may name a codec the registry does not list.
-    info = REGISTRY.get(superset)
-    if info is not None and not info.era & encoding_era:
+    if superset is None or not _filters_allow(
+        superset, include_encodings, exclude_encodings, encoding_era
+    ):
         return result
     if data is None or decodes_without_error(data, superset):
         result["encoding"] = superset
@@ -171,6 +181,58 @@ def apply_preferred_superset(
 
 # Deprecated alias — kept for external consumers.
 apply_legacy_rename = apply_preferred_superset
+
+
+def _cp932_reads_ascii_backslash_or_tilde(data: bytes) -> bool:
+    r"""Return whether *data* decodes as CP932 to text with a ``\`` or ``~``.
+
+    CP932 produces those two only from the single bytes 0x5C and 0x7E, so the
+    decoded text tells them apart from the same bytes inside a kanji.
+    """
+    if b"\\" not in data and b"~" not in data:
+        return False
+    decoder = codecs.getincrementaldecoder("cp932")()
+    found = False
+    try:
+        for pos in range(0, len(data), _DECODE_CHUNK_SIZE):
+            text = decoder.decode(data[pos : pos + _DECODE_CHUNK_SIZE])
+            found = found or "\\" in text or "~" in text
+    except UnicodeError:
+        return False
+    return found
+
+
+def avoid_yen_sign_codec(
+    result: DetectionDict,
+    data: bytes,
+    *,
+    include_encodings: frozenset[str] | None = None,
+    exclude_encodings: frozenset[str] | None = None,
+    encoding_era: EncodingEra = EncodingEra.ALL,
+) -> DetectionDict:
+    r"""Report ``cp932`` where ``shift_jis_2004`` would garble ASCII.
+
+    Python's ``shift_jis_2004`` codec reads 0x5C as a yen sign and 0x7E as an
+    overline, so ``C:\DOS`` comes back as ``C:¥DOS``.  The default display
+    name, ``SHIFT_JIS``, resolves to a codec that reads both as ASCII; with
+    ``compat_names=False`` the caller would get the internal name, so this
+    replaces it when the data holds one of those characters and CP932 decodes
+    it.  See ADR-0008 for why this is not a general rule.
+
+    :param result: A detection result dict containing an ``"encoding"`` key.
+    :param data: The bytes *result* was detected from.
+    :param include_encodings: As in :func:`apply_preferred_superset`.
+    :param exclude_encodings: As in :func:`apply_preferred_superset`.
+    :param encoding_era: As in :func:`apply_preferred_superset`.
+    :returns: The same *result* dict, modified in-place.
+    """
+    if (
+        result.get("encoding") == "shift_jis_2004"
+        and _filters_allow("cp932", include_encodings, exclude_encodings, encoding_era)
+        and _cp932_reads_ascii_backslash_or_tilde(data)
+    ):
+        result["encoding"] = "cp932"
+    return result
 
 
 #: Internal names whose display name resolves to a *narrower* Python codec.

@@ -18,7 +18,11 @@ from collections.abc import Iterable
 
 from chardet._utils import DEFAULT_MAX_BYTES, MINIMUM_THRESHOLD
 from chardet.enums import EncodingEra
-from chardet.output_names import apply_compat_names, apply_preferred_superset
+from chardet.output_names import (
+    apply_compat_names,
+    apply_preferred_superset,
+    avoid_yen_sign_codec,
+)
 from chardet.pipeline import DetectionDict, DetectionResult
 from chardet.pipeline.orchestrator import run_pipeline
 from chardet.registry import _validate_encoding, normalize_encodings
@@ -181,8 +185,9 @@ class DetectionRequest:
         That costs one whole-window decode for a remapped superset and one
         for a display name in
         :data:`~chardet.output_names.NARROWER_DISPLAY_NAMES`, or two for
-        ``big5hkscs``, whose text is compared under both names.  Other
-        results cost none.
+        ``big5hkscs``, whose text is compared under both names.  With
+        display names off, ``shift_jis_2004`` data with a 0x5C or 0x7E byte
+        costs one.  Other results cost none.
 
         :param results: Ranked results from :meth:`run`.
         :param window: The bytes the verdict is about (``data[:max_bytes]``).
@@ -216,6 +221,14 @@ class DetectionRequest:
             )
         if self.compat_names:
             apply_compat_names(d, window)
+        else:
+            avoid_yen_sign_codec(
+                d,
+                window,
+                include_encodings=self.include_encodings,
+                exclude_encodings=self.exclude_encodings,
+                encoding_era=self.encoding_era,
+            )
         return d
 
     @staticmethod
