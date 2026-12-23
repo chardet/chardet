@@ -458,7 +458,15 @@ def test_utf16_label_in_ascii_markup_reads_as_utf8(label: bytes):
 
 @pytest.mark.parametrize(
     "label",
-    [b"utf-16", b"utf-16-le", b"UTF-16BE", b"utf-32", b"utf_32_le", b"utf-32be"],
+    [
+        b"utf-16",
+        b"utf-16-le",
+        b"UTF-16BE",
+        b"unicodeLittleUnmarked",
+        b"utf-32",
+        b"utf_32_le",
+        b"utf-32be",
+    ],
 )
 @pytest.mark.parametrize(
     "body",
@@ -585,6 +593,11 @@ def test_ascii_scans_refuse_every_ascii_incompatible_encoding():
     assert incompatible == (
         markup_mod._ASCII_INCOMPATIBLE_LABELS | markup_mod._SELF_CONTRADICTING_LABELS
     )
+    # Both resolvers have to act on both sets: a name that is listed and
+    # then resolved anyway leaves the hole open.
+    for name in incompatible:
+        assert markup_mod._markup_encoding(name) in (None, "utf-8")
+        assert markup_mod._pep263_encoding(name) is None
 
 
 def test_ebcdic_label_in_ascii_markup_cannot_manufacture_markup():
