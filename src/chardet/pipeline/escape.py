@@ -513,9 +513,9 @@ def _iso2022_variant(data: bytes) -> tuple[str, str] | None:
         return "iso2022_jp_2", "ja"
 
     # ISO-2022-KR: ESC sequence for KS C 5601.  Checked before the JP-2
-    # designations below: Python's iso2022_kr codec also accepts ESC $ ( C,
-    # while iso2022_jp_2 passes the SO/SI shifts of a KR stream through as
-    # text, so the decode gate would not catch the mix-up.
+    # designations below: before Python 3.15.3 the iso2022_kr codec also
+    # accepts ESC $ ( C, while iso2022_jp_2 passes the SO/SI shifts of a KR
+    # stream through as text, so the decode gate would not catch the mix-up.
     if b"\x1b$)C" in data:
         return "iso2022_kr", "ko"
 
