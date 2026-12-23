@@ -13,6 +13,7 @@ import codecs
 import unicodedata
 
 from chardet.pipeline import ASCII_TEXT_BYTES, DETERMINISTIC_CONFIDENCE, DetectionResult
+from chardet.pipeline.utf8 import scan_utf8
 
 # How many bytes to sample for pattern analysis
 _SAMPLE_SIZE = 4096
@@ -63,8 +64,9 @@ _BYTE_ORDER_MARKERS: frozenset[str] = frozenset(" \t\n\r!\"'(),-./:;<=>?")
 
 # Maximum null fraction (in the candidate null-byte position) below which
 # the data is checked for a null-separator pattern.  If the null fraction
-# is below this AND all non-null bytes are printable ASCII, the candidate
-# is rejected as a null-separator false positive rather than real UTF-16.
+# is below this AND the bytes read as null-separated ASCII or UTF-8 text, the
+# candidate is rejected as a null-separator false positive rather than real
+# UTF-16.
 #
 # When every non-null byte is printable ASCII, the two readings are easy
 # to tell apart by how many code units carry a null.  UTF-16 text made of
@@ -84,7 +86,7 @@ _NULL_SEPARATOR_ALLOWED: bytes = b"\x00" + ASCII_TEXT_BYTES
 
 
 def _is_null_separator_pattern(data: bytes, null_frac: float) -> bool:
-    """Return True if the data looks like ASCII with null byte separators.
+    """Return True if the data looks like text with null byte separators.
 
     :param data: The raw byte sample to examine.
     :param null_frac: The positional null fraction for this UTF-16 candidate
@@ -93,14 +95,23 @@ def _is_null_separator_pattern(data: bytes, null_frac: float) -> bool:
 
     Checks two conditions:
     1. The positional null fraction is below ``_NULL_SEPARATOR_MAX_FRACTION``
-    2. Every non-null byte is printable ASCII or common whitespace
+    2. The non-null bytes are all printable ASCII or common whitespace, or the
+       data is valid UTF-8 with at least one multi-byte character
+
+    One accented file name is enough to put non-ASCII bytes in a path list.
+    UTF-16 text rarely passes for UTF-8, because the bytes over 0x7F would
+    all have to fall into valid multi-byte sequences.  Control characters are
+    not let through on their own: UTF-16 box-drawing tables hold them, and
+    are valid UTF-8 without a multi-byte character.
 
     When both conditions are met, the nulls are likely field separators
     (e.g. ``find -print0``), not UTF-16 encoding artifacts.
     """
     if null_frac >= _NULL_SEPARATOR_MAX_FRACTION:
         return False
-    return not data.translate(None, _NULL_SEPARATOR_ALLOWED)
+    if not data.translate(None, _NULL_SEPARATOR_ALLOWED):
+        return True
+    return scan_utf8(data)[1] is not None
 
 
 def detect_utf1632_patterns(data: bytes) -> DetectionResult | None:
