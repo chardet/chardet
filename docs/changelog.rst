@@ -32,6 +32,14 @@ Unreleased
   reported by `Rahul <https://github.com/rahul05ranjan>`_,
   `#435 <https://github.com/chardet/chardet/issues/435>`_,
   `#442 <https://github.com/chardet/chardet/pull/442>`_)
+- The ``@charset "...";`` rule at the start of a style sheet is now read
+  as a charset declaration, and the MIME type is ``text/css``.  Short
+  style sheets in a legacy encoding were often misread.  An ASCII sheet
+  labeled ``utf-8`` now returns ``utf-8`` at 0.95 instead of ``ascii`` at
+  1.0, as an HTML page with that label already did.
+  (`Rion Hwang <https://github.com/RionHwang0>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#471 <https://github.com/chardet/chardet/pull/471>`_)
 
 **Improvements:**
 
@@ -140,6 +148,11 @@ Unreleased
   so detection speed is unchanged.
   (`Dex Hünter <https://github.com/dexhunter>`_ via Aiden,
   `#463 <https://github.com/chardet/chardet/pull/463>`_)
+- ``detect()`` and ``detect_all()`` no longer copy a whole ``bytearray``
+  when ``max_bytes`` is smaller.  They copy only the part they examine.
+  (`Muneer Alam <https://github.com/Muneer320>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#462 <https://github.com/chardet/chardet/pull/462>`_)
 
 **Bug Fixes:**
 
@@ -230,8 +243,10 @@ Unreleased
   own decode.  A final sequence is tolerated only when more bytes could
   finish it, and the surrogate prefix ``ED A0``..``ED BF`` is rejected
   on CPython and PyPy alike.
-  (`Samina <https://github.com/Samin061>`_,
-  `#416 <https://github.com/chardet/chardet/pull/416>`_)
+  (`Samina <https://github.com/Samin061>`_;
+  `Asım Mirza Çiftler <https://github.com/Asimmirzac>`_,
+  `#416 <https://github.com/chardet/chardet/pull/416>`_,
+  `#470 <https://github.com/chardet/chardet/pull/470>`_)
 - A ``utf-7`` or ``hz-gb-2312`` label in ``<meta charset>``, an
   http-equiv content type, ``<?xml encoding>``, or a PEP 263 coding
   cookie is now ignored, as browsers ignore it.  A page declaring UTF-7
@@ -349,6 +364,109 @@ Unreleased
   honored.
   (`Samina <https://github.com/Samin061>`_,
   `#464 <https://github.com/chardet/chardet/pull/464>`_)
+- Small PNG, GIF, and ZIP files are no longer reported as Chinese text.
+  Since 7.5.1 the null bytes in such a file could pass for BOM-less
+  UTF-16, so ``detect()`` returned ``utf-16-le`` or ``utf-16-be`` at 0.95.
+  Of 4,334 different PNGs under 1 KB on one Mac, 518 came back that way,
+  and now none do.  A file signature now beats the UTF-16 reading, except
+  for the few signatures that text can also start with.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#484 <https://github.com/chardet/chardet/issues/484>`_,
+  `#485 <https://github.com/chardet/chardet/pull/485>`_)
+- BOM-less UTF-16 no longer comes back byte-swapped when the text has
+  ASCII spaces, line breaks, or punctuation.  Greek, Thai, HTML, and
+  compact JSON could all return the opposite byte order at 0.95, which
+  decodes to Chinese or Korean mojibake.  This was also new in 7.5.1.
+  (`m815 <https://github.com/marco8154>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#477 <https://github.com/chardet/chardet/pull/477>`_,
+  `#488 <https://github.com/chardet/chardet/pull/488>`_)
+- One accented file name in ``find -print0`` output no longer turns the
+  whole list into UTF-16.  Null-separated text that is valid UTF-8 is now
+  reported as ``utf-8``; before, only plain ASCII was recognized.
+  (`Samina <https://github.com/Samin061>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#469 <https://github.com/chardet/chardet/pull/469>`_)
+- Python's own names for the Japanese codecs, such as ``euc_jp`` and
+  ``iso2022_jp``, now work in coding cookies, ``include_encodings``, and
+  ``exclude_encodings``.  Only the hyphenated spellings used to, so a
+  ``coding: euc_jp`` cookie was ignored and the filters raised
+  ``ValueError``.
+  (`Mark Colley <https://github.com/M-Colley>`_,
+  `#486 <https://github.com/chardet/chardet/issues/486>`_,
+  `#487 <https://github.com/chardet/chardet/pull/487>`_)
+- EPUB books whose ``META-INF/container.xml`` comes late in the archive
+  are now ``application/epub+zip`` instead of ``application/zip``.  The
+  first entry of an EPUB names the format, so chardet now reads that.  Of
+  55 real books we tried, 25 were right before and all 55 are now.
+  (`Chorispora <https://github.com/Chorispora>`_,
+  `#482 <https://github.com/chardet/chardet/pull/482>`_)
+- An empty ZIP archive is now ``application/zip``.
+  (`Nash Aschenbath <https://github.com/Aschenbath>`_,
+  `#458 <https://github.com/chardet/chardet/pull/458>`_)
+- A ZIP is no longer reported as an APK, JAR, or EPUB because it holds a
+  file like ``AndroidManifest.xml.bak``.  The whole name has to match.
+  (`Nash Aschenbath <https://github.com/Aschenbath>`_,
+  `#459 <https://github.com/chardet/chardet/pull/459>`_)
+- A TAR archive whose first file is named something like ``MZreadme.txt``
+  is no longer reported as a Windows executable.  A real executable,
+  PDF, PNG, or ZIP with a TAR header written into it keeps its own type.
+  (`Nash Aschenbath <https://github.com/Aschenbath>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#460 <https://github.com/chardet/chardet/pull/460>`_)
+- A UTF-16 or UTF-32 coding cookie on a file read as ASCII is now
+  ignored.  ``# -*- coding: utf-16-le -*-`` used to return ``utf-16-le``
+  at 0.95 for plain ASCII source, which decodes to mojibake or not at
+  all.
+  (`Muhammad Abdullah Butt <https://github.com/1AbdullahButt>`_;
+  `Samina <https://github.com/Samin061>`_,
+  `#467 <https://github.com/chardet/chardet/pull/467>`_,
+  `#478 <https://github.com/chardet/chardet/pull/478>`_)
+- ``<meta charset="unicode">``, ``ucs-2``, and the other names browsers
+  accept for UTF-16 now read as UTF-8 when the page itself is not UTF-16,
+  as ``utf-16`` already did.
+  (`Rion Hwang <https://github.com/RionHwang0>`_,
+  `#472 <https://github.com/chardet/chardet/pull/472>`_)
+- ISO-2022-JP-2 text is now detected when it holds only Chinese, Korean,
+  or accented Latin and Greek characters.  Half of the old Emacs files we
+  tried were affected.  The language is ``zh`` or ``ko`` when only that
+  character set is used.  UTF-8 text with terminal color codes is also no
+  longer mistaken for ISO-2022.
+  (`Trần Hoài Phú <https://github.com/TranHoaiPhu>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#475 <https://github.com/chardet/chardet/pull/475>`_)
+- ``~~{`` in ASCII text no longer starts an HZ-GB-2312 region.  ``~~`` is
+  how HZ writes a plain tilde, so ``See ~~{key~~} for details.`` is ASCII.
+  (`Trần Hoài Phú <https://github.com/TranHoaiPhu>`_,
+  `#474 <https://github.com/chardet/chardet/pull/474>`_)
+- Big5 text with circled digits, kana, or Cyrillic is now reported as
+  ``big5hkscs`` when Python's ``big5`` codec would decode it to the wrong
+  characters.  ``①②③`` used to read as ``ヾゝゞ``.  The cost: text written
+  with Python's own ``big5`` codec puts those characters at other bytes,
+  and now reads wrongly.  ADR-0008 has the reasoning.
+  (`Samina <https://github.com/Samin061>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#483 <https://github.com/chardet/chardet/pull/483>`_)
+- With ``compat_names=False``, Shift_JIS text that holds a backslash or
+  tilde is now reported as ``cp932``.  It used to be ``shift_jis_2004``,
+  whose Python codec turns ``C:\DOS`` into ``C:¥DOS``.  Default names are
+  unchanged.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude; reported by
+  `Samina <https://github.com/Samin061>`_,
+  `#476 <https://github.com/chardet/chardet/pull/476>`_,
+  `#489 <https://github.com/chardet/chardet/pull/489>`_)
+- ``chardetect`` no longer stops with a traceback when a filename cannot
+  be printed in the terminal's encoding.  The characters it cannot print
+  are escaped, and the rest of the files are still reported.
+  (`JulioIglesia15 <https://github.com/JulioIglesia15>`_,
+  `#278 <https://github.com/chardet/chardet/issues/278>`_,
+  `#481 <https://github.com/chardet/chardet/pull/481>`_)
+- ``chardetect`` reports an error instead of a traceback when stdin is
+  closed, as in ``chardetect - file.txt <&-``, and still handles the
+  other files.
+  (`JulioIglesia15 <https://github.com/JulioIglesia15>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#479 <https://github.com/chardet/chardet/pull/479>`_)
 
 **Documentation:**
 
