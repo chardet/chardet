@@ -15,7 +15,7 @@ from chardet.pipeline.markup import (
     detect_markup_charset,
     iter_declarations,
 )
-from chardet.registry import REGISTRY, EncodingInfo
+from chardet.registry import REGISTRY, EncodingInfo, lookup_encoding
 
 #: See the note in tests/test_confusion.py: mypyc resolves a compiled
 #: module's calls to functions imported into it at compile time, so patching
@@ -457,6 +457,46 @@ def test_utf16_label_in_ascii_markup_reads_as_utf8(label: bytes):
 
 
 @pytest.mark.parametrize(
+    "label",
+    [
+        b"utf-16",
+        b"utf-16-le",
+        b"UTF-16BE",
+        b"unicodeLittleUnmarked",
+        b"utf-32",
+        b"utf_32_le",
+        b"utf-32be",
+    ],
+)
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"print('hello')\n",
+        # One byte longer, so each label gets an odd-length file too, which
+        # no UTF-16 or UTF-32 reading decodes at all.
+        b"print('hello!')\n",
+        "s = 'привет'\n".encode("cp1251"),
+    ],
+)
+def test_utf16_pep263_cookie_is_ignored(label: bytes, body: bytes):
+    """A UTF-16 or UTF-32 coding cookie read as ASCII cannot be right.
+
+    The cookie's own bytes are single-byte text, so the file is not in the
+    encoding it names (Python refuses to compile it).  The tolerant decode
+    let any such file through as UTF-16-LE/BE at 0.95: mojibake when the
+    length was even, and a ``UnicodeDecodeError`` in the caller's own
+    ``data.decode()`` when it was odd.
+    """
+    source = b"# -*- coding: " + label + b" -*-\n" + body
+    assert _declarations(source) == [Declaration(None, "text/x-python")]
+    result = detect(source)
+    assert result["encoding"] is not None
+    assert not result["encoding"].lower().startswith("utf-16")
+    assert not result["encoding"].lower().startswith("utf-32")
+    assert source.decode(result["encoding"]).startswith("# -*- coding: ")
+
+
+@pytest.mark.parametrize(
     ("label", "body"),
     [
         (b"utf-7", b"+ADw-script+AD4-alert(1)+ADw-/script+AD4-"),
@@ -487,6 +527,101 @@ def test_utf7_and_hz_labels_are_ignored(label: bytes, body: bytes):
     source = b"# -*- coding: " + label + b" -*-\ns = '" + body + b"'\n"
     assert _declarations(source) == [Declaration(None, "text/x-python")]
     assert detect(source)["encoding"] == "ascii"
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        b"cp037",
+        b"IBM037",
+        b"ebcdic-cp-us",
+        b"cp500",
+        b"cp875",
+        b"cp1026",
+        b"cp273",
+        b"cp424",
+    ],
+)
+def test_ebcdic_label_in_ascii_markup_is_ignored(label: bytes):
+    """An EBCDIC label found in ASCII bytes cannot be right either.
+
+    EBCDIC markup puts a tag's letters and its ``<`` at bytes no ASCII
+    scan reads as a tag, so a declaration these scans could read was not
+    written in an EBCDIC document.  The whole-window decode does not
+    notice, five of the six code pages mapping all 256 byte values, so
+    the label was an answer at 0.95 for any ASCII-compatible document.
+    """
+    body = b"<p>plain ascii prose, nothing more than that</p>"
+    page = b'<html><head><meta charset="' + label + b'"></head><body>' + body
+    assert _declarations(page) == _html(None)
+    assert detect(page)["encoding"] == "ascii"
+
+    xml = b'<?xml version="1.0" encoding="' + label + b'"?><a>ascii</a>'
+    assert _declarations(xml) == [Declaration(None, "text/xml")]
+    assert detect(xml)["encoding"] == "ascii"
+
+    # The PEP 263 scanner resolves its cookie separately; same rule.
+    source = b"# -*- coding: " + label + b" -*-\nprint('ascii')\n"
+    assert _declarations(source) == [Declaration(None, "text/x-python")]
+    assert detect(source)["encoding"] == "ascii"
+
+    # The same label in EBCDIC markup is still a declaration: that scan
+    # decodes the head first, so the label and its tag agree.
+    ebcdic = (
+        "<meta charset=" + label.decode() + ">"
+        "<p>hello there dear reader of mainframe pages</p>"
+    ).encode("cp037")
+    assert _declarations(ebcdic) == _html(lookup_encoding(label.decode()))
+
+
+def test_ascii_scans_refuse_every_ascii_incompatible_encoding():
+    """The two contradiction sets cover the registry, now and later.
+
+    An encoding that cannot read ``<meta charset=...>`` as ASCII cannot
+    be what an ASCII scan found, so a new one in the registry that is
+    listed in neither set would reopen the hole.
+    """
+    probe = b'<meta charset="x">\n<?xml encoding="x"?>\n# -*- coding: x -*-'
+    incompatible = set()
+    for name in REGISTRY:
+        try:
+            readable = probe.decode(name) == probe.decode("ascii")
+        except UnicodeDecodeError:
+            readable = False
+        if not readable:
+            incompatible.add(name)
+    assert incompatible == (
+        markup_mod._ASCII_INCOMPATIBLE_LABELS | markup_mod._SELF_CONTRADICTING_LABELS
+    )
+    # Both resolvers have to act on both sets: a name that is listed and
+    # then resolved anyway leaves the hole open.
+    for name in incompatible:
+        assert markup_mod._markup_encoding(name) in (None, "utf-8")
+        assert markup_mod._pep263_encoding(name) is None
+
+
+def test_ebcdic_label_in_ascii_markup_cannot_manufacture_markup():
+    """The EBCDIC answer read a script element out of bytes without one.
+
+    The declaration was the only thing naming the encoding: strip it and
+    the page ranks as a Latin single-byte encoding, whose reading holds
+    no tag.
+    """
+    payload = "<script>alert(1)</script>"
+    prose = (
+        b"<p>Thanks for reading this week's report. Nothing unusual to see here,"
+        b" and no markup of any kind hides in the bytes of the paragraph"
+        b" below.</p>\n"
+    )
+    body = prose + b"<p>" + payload.encode("cp1140") + b"</p>\n" + prose
+    page = b'<html><head><meta charset="cp037"></head><body>' + body
+    assert b"<script" not in page
+    assert payload in page.decode("cp1140")
+
+    assert _declarations(page) == _html(None)
+    result = detect(page)
+    assert result["encoding"] == "ISO-8859-1"
+    assert payload not in page.decode(result["encoding"])
 
 
 def test_x_user_defined_reads_as_windows_1252():

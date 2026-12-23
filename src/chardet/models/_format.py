@@ -20,6 +20,7 @@ string annotations.
 
 import hashlib
 import math
+import re
 import struct
 import zlib
 from pathlib import Path
@@ -260,13 +261,16 @@ def read_models(models_path: Path) -> dict[str, dict[tuple[int, int], int]]:
     if not data:
         return {}
     tables, _norms = parse_models_bin(data)
+    # Only ~2% of entries are non-zero: let the regex engine skip the zeros.
+    find_nonzero = re.compile(rb"[^\x00]").finditer
+    # Build each (b1, b2) key once and share it across all models.
+    keys = [(idx >> 8, idx & 0xFF) for idx in range(65536)]
     models: dict[str, dict[tuple[int, int], int]] = {}
     for name, table in tables.items():
         bigrams: dict[tuple[int, int], int] = {}
-        for idx in range(65536):
-            weight = table[idx]
-            if weight > 0:
-                bigrams[(idx >> 8, idx & 0xFF)] = weight
+        for match in find_nonzero(table):
+            idx = match.start()
+            bigrams[keys[idx]] = table[idx]
         models[name] = bigrams
     return models
 
