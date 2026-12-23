@@ -23,12 +23,9 @@ order:
    analyzing null-byte patterns. Interleaved null bytes strongly indicate
    UTF-16; groups of three null bytes indicate UTF-32. ASCII records
    separated by nulls, such as ``find -print0`` output, are not UTF-16:
-   when the non-null bytes are printable ASCII and fewer than three
-   quarters of the code units carry a null, the pattern is rejected. A
-   record stream may hold bytes that are not printable ASCII (one UTF-8
-   filename in a path list), so up to 2% of the sample may be such
-   bytes; genuine UTF-16 with that many nulls is made of non-ASCII
-   characters and carries far more.
+   when fewer than three quarters of the code units carry a null and the
+   data is null-separated printable ASCII, or valid UTF-8 with at least
+   one multi-byte character, the pattern is rejected.
    The result has to decode the whole window, like every other answer.
 
 3. **Escape Sequences** — Identifies escape-based encodings like
