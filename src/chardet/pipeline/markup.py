@@ -54,7 +54,8 @@ _SCAN_LIMIT = 4096
 # ASCII bytes: UTF-16 and UTF-32 text would have put null bytes between the
 # letters of the tag.  The WHATWG prescan reads such a label as UTF-8, and
 # ``x-user-defined`` as windows-1252, so the declared page still has a
-# chance of decoding under the name it is given.
+# chance of decoding under the name it is given.  A PEP 263 cookie naming
+# one of them is ignored instead (see :func:`_pep263_encoding`).
 _SELF_CONTRADICTING_LABELS = frozenset(
     {"utf-16", "utf-16-be", "utf-16-le", "utf-32", "utf-32-be", "utf-32-le"}
 )
@@ -226,6 +227,12 @@ def _pep263_encoding(raw_name: str) -> str | None:
     Latin-1 before it consults the codec registry, so ``iso-latin-1`` is a
     valid cookie even though no codec answers to it, and ``utf-8-sig``
     names plain UTF-8 rather than a file that starts with a mark.
+
+    A UTF-16 or UTF-32 cookie is ignored: the cookie was just read as
+    ASCII, so the file is not in the encoding it names, and Python itself
+    refuses to compile such a file.  The markup scans read the same labels
+    as UTF-8, following the WHATWG prescan; no such rule exists for Python
+    source, so the cookie is ignored like an EBCDIC one.
     """
     name = raw_name[:12].lower().replace("_", "-")
     if name == "utf-8" or name.startswith("utf-8-"):
@@ -235,7 +242,11 @@ def _pep263_encoding(raw_name: str) -> str | None:
     ):
         return "iso8859-1"
     encoding = lookup_encoding(raw_name)
-    if encoding in _IGNORED_LABELS or encoding in _ASCII_INCOMPATIBLE_LABELS:
+    if (
+        encoding in _IGNORED_LABELS
+        or encoding in _ASCII_INCOMPATIBLE_LABELS
+        or encoding in _SELF_CONTRADICTING_LABELS
+    ):
         return None
     return encoding
 
@@ -379,7 +390,9 @@ def iter_declarations(data: bytes) -> Iterator[Declaration]:
     Markup inside ``<!-- -->`` comments is not scanned.  A UTF-16 or UTF-32
     label is read as UTF-8 and ``x-user-defined`` as windows-1252, as in the
     WHATWG prescan, since a declaration found in ASCII bytes cannot be
-    describing UTF-16 text.  A ``utf-7`` or ``hz-gb-2312`` label resolves
+    describing UTF-16 text; a PEP 263 cookie with such a label resolves to
+    ``None``, as Python cannot read the file under it.  A ``utf-7`` or
+    ``hz-gb-2312`` label resolves
     to ``None`` in every scanner, the PEP 263 cookie included, since the
     prescan never decodes a page under either.  An EBCDIC label resolves
     to ``None`` in the ASCII scans for the UTF-16 reason, since EBCDIC

@@ -25,6 +25,20 @@ __all__ = [
 ]
 
 
+def _as_bytes(byte_str: bytes | bytearray, max_bytes: int) -> bytes:
+    """Return *byte_str* as ``bytes``, copying no more than detection reads.
+
+    A plain ``bytearray`` is cut to *max_bytes* plus one: the extra byte
+    tells the pipeline that the input went on past the cap.  Subclasses are
+    copied whole, since they can define their own ``__bytes__``.
+    """
+    if type(byte_str) is bytearray:
+        # A slice, not a memoryview: while a view is open, another thread
+        # that appends to the caller's buffer gets a BufferError.
+        byte_str = byte_str[: max_bytes + 1]
+    return byte_str if isinstance(byte_str, bytes) else bytes(byte_str)
+
+
 def __getattr__(name: str) -> object:
     """Resolve the deprecated ``chardet.equivalences`` submodule on demand.
 
@@ -122,7 +136,7 @@ def detect(  # noqa: PLR0913
         empty_input_encoding=empty_input_encoding,
         stacklevel=3,
     )
-    data = byte_str if isinstance(byte_str, bytes) else bytes(byte_str)
+    data = _as_bytes(byte_str, max_bytes)
     return request.render(request.run(data), data[:max_bytes])[0]
 
 
@@ -190,7 +204,7 @@ def detect_all(  # noqa: PLR0913
         empty_input_encoding=empty_input_encoding,
         stacklevel=3,
     )
-    data = byte_str if isinstance(byte_str, bytes) else bytes(byte_str)
+    data = _as_bytes(byte_str, max_bytes)
     return request.render(
         request.run(data, full_ranking=True),
         data[:max_bytes],
