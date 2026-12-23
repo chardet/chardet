@@ -26,6 +26,9 @@ order:
    when fewer than three quarters of the code units carry a null and the
    data is null-separated printable ASCII, or valid UTF-8 with at least
    one multi-byte character, the pattern is rejected.
+   A small image or archive can have the same null pattern, so data that
+   starts with one of the signatures in step 4 is reported as that file
+   type instead.
    The result has to decode the whole window, like every other answer.
 
 3. **Escape Sequences** — Identifies escape-based encodings like

@@ -881,6 +881,34 @@ def test_utf16_text_with_spaces_keeps_byte_order(encoding: str, name: str) -> No
     assert chardet.detect(data)["encoding"] == encoding
 
 
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"a":1,"b":[1,2,3],"c":{"d":"e"}}',
+        "Καλημέρα,Γειάσου,Ευχαριστώ.",
+        "=" * 60,
+    ],
+    ids=["json", "greek", "ruled line"],
+)
+def test_utf16_punctuation_without_spaces_keeps_byte_order(
+    encoding: str, text: str
+) -> None:
+    """ASCII punctuation settles the byte order of text with no whitespace."""
+    result = detect_utf1632_patterns(text.encode(encoding))
+    assert result is not None
+    assert result.encoding == encoding
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_utf16_cjk_that_swaps_to_ascii_keeps_byte_order(encoding: str) -> None:
+    """U+7D00 and U+3000 swap to ``}`` and ``0``, which settle nothing."""
+    text = "二十一世紀の日本\u3000新しい世紀の始まり\u3000一九九九年"
+    result = detect_utf1632_patterns(text.encode(encoding))
+    assert result is not None
+    assert result.encoding == encoding
+
+
 def test_utf16_whitespace_does_not_rescue_binary() -> None:
     """A little-endian 16-bit integer array stays binary.
 
