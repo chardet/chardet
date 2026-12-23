@@ -147,6 +147,30 @@ def test_cli_stdin_mixed_with_files(
     assert not stdin.closed
 
 
+def test_cli_closed_stdin(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """``chardetect <&-`` starts Python with ``sys.stdin`` set to ``None``."""
+    monkeypatch.setattr(sys, "stdin", None)
+    with pytest.raises(SystemExit, match="1"):
+        main([])
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "chardetect: stdin:" in captured.err
+
+
+def test_cli_closed_stdin_continues_with_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    path = tmp_path / "good.txt"
+    path.write_bytes(b"Hello")
+    monkeypatch.setattr(sys, "stdin", None)
+    main(["--minimal", "-", str(path)])
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "ascii"
+    assert "chardetect: stdin:" in captured.err
+
+
 def test_cli_literal_dash_filename(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):

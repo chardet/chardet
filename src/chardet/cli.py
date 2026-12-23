@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import errno
+import os
 import sys
 from pathlib import Path
 
@@ -67,6 +69,18 @@ ISO_TO_LANGUAGE: dict[str, str] = {
     "vi": "vietnamese",
     "zh": "chinese",
 }
+
+
+def _read_stdin(size: int) -> bytes:
+    """Read up to *size* bytes from stdin, or raise ``OSError`` if it is closed.
+
+    Python sets ``sys.stdin`` to ``None`` when the process starts with file
+    descriptor 0 closed, as in ``chardetect - <&-``.  The error is the one
+    the operating system gives for reading a closed descriptor.
+    """
+    if sys.stdin is None:
+        raise OSError(errno.EBADF, os.strerror(errno.EBADF))
+    return sys.stdin.buffer.read(size)
 
 
 def _print_result(
@@ -203,7 +217,7 @@ def main(argv: list[str] | None = None) -> None:
             # One byte past the cap lets detect() distinguish truncated
             # input from input that ends exactly at the cap.
             if filepath == "-":
-                data = sys.stdin.buffer.read(DEFAULT_MAX_BYTES + 1)
+                data = _read_stdin(DEFAULT_MAX_BYTES + 1)
             else:
                 with Path(filepath).open("rb") as f:
                     data = f.read(DEFAULT_MAX_BYTES + 1)
