@@ -383,6 +383,13 @@ Unreleased
   runners sometimes missed.
   (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#421 <https://github.com/chardet/chardet/pull/421>`_)
+- The test that checks each fast path beats statistical detection is
+  now skipped when coverage traces with a Python function, as it does
+  on free-threaded 3.13.  That tracer slows Python about 20x and cannot
+  see work done in C, so the test failed when a change moved work into
+  C and made detection faster.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#468 <https://github.com/chardet/chardet/pull/468>`_)
 - Prebuilt mypyc wheels are now published for Windows ARM64, and CI
   runs the test suite there on Python 3.14.  Python 3.10 on ARM64
   Windows gets the pure-Python wheel instead, because mypy's ``librt``
