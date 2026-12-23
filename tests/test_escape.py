@@ -275,23 +275,28 @@ def test_iso2022_jp_jis_x_0212_entry() -> None:
 
 
 @pytest.mark.parametrize(
-    ("data", "expected"),
+    ("data", "expected", "language"),
     [
-        ("测试".encode("iso2022_jp_2"), "测试"),  # ESC $ ( A (GB 2312)
-        (b"\x1b$A2bJT\x1b(B", "测试"),  # ESC $ A (GB 2312)
+        ("测试".encode("iso2022_jp_2"), "测试", "zh"),  # ESC $ ( A (GB 2312)
+        (b"\x1b$A2bJT\x1b(B", "测试", "zh"),  # ESC $ A (GB 2312)
         (
             "한국어 한글 테스트".encode("iso2022_jp_2"),
             "한국어 한글 테스트",
+            "ko",
         ),  # ESC $ ( C (KS X 1001)
-        (b"caf\x1b.A\x1bNi", "café"),  # ESC . A + SS2 (ISO-8859-1)
-        (b"\x1b.F\x1bNa\x1bNb\x1bNc", "αβγ"),  # ESC . F + SS2 (ISO-8859-7)
+        ("测试 한글".encode("iso2022_jp_2"), "测试 한글", "ja"),  # both
+        (b"caf\x1b.A\x1bNi", "café", "ja"),  # ESC . A + SS2 (ISO-8859-1)
+        (b"\x1b.F\x1bNa\x1bNb\x1bNc", "αβγ", "ja"),  # ESC . F + SS2 (ISO-8859-7)
     ],
 )
-def test_iso2022_jp_2_rfc1554_designations(data: bytes, expected: str) -> None:
+def test_iso2022_jp_2_rfc1554_designations(
+    data: bytes, expected: str, language: str
+) -> None:
     """RFC 1554 extensions unique to ISO-2022-JP-2 must be detected as iso2022_jp_2."""
     result = detect_escape_encoding(data)
     assert result is not None
     assert result.encoding == "iso2022_jp_2"
+    assert result.language == language
     detected = detect(data)
     assert detected["encoding"] == "iso2022_jp_2"
     assert data.decode(detected["encoding"]) == expected
@@ -302,11 +307,35 @@ def test_iso2022_jp_2_rfc1554_designations(data: bytes, expected: str) -> None:
     [
         b"log: \x1b.A is the escape",
         b"log: \x1b.F is the escape",
+        b"log: \x1bN is the escape",
     ],
 )
-def test_iso2022_jp_2_g2_designation_without_ss2_is_ignored(data: bytes) -> None:
-    """A stray G2 designation without SS2 (ESC N) is not ISO-2022-JP-2."""
+def test_iso2022_jp_2_g2_designation_needs_ss2(data: bytes) -> None:
+    """A G2 designation without SS2 (ESC N), or SS2 alone, is not ISO-2022-JP-2."""
     assert detect_escape_encoding(data) is None
+
+
+def test_iso2022_kr_header_beats_jp_2_designation() -> None:
+    """A KR stream that also holds ESC $ ( C stays ISO-2022-KR.
+
+    ``iso2022_jp_2`` decodes the same bytes without an error, but passes the
+    KR shifts through and returns the Korean as ASCII letters.
+    """
+    text = "안녕하세요 한국어 문서입니다."
+    data = text.encode("iso2022_kr") + b"\r\n\x1b$(C0!\x1b(B\r\n"
+    result = detect(data)
+    assert result["encoding"] == "ISO-2022-KR"
+    assert result["language"] == "ko"
+    assert text in data.decode(result["encoding"])
+
+
+@pytest.mark.parametrize("designation", [b"\x1b$A", b"\x1b$B"])
+def test_iso2022_designation_in_utf8_terminal_log(designation: bytes) -> None:
+    """ISO-2022 is 7-bit, so UTF-8 text with a color code is not ISO-2022."""
+    data = "\x1b[32mcafé\x1b[0m sets ".encode() + designation + b" here"
+    assert data.decode("iso2022_jp_2")  # the codec alone would accept it
+    assert detect_escape_encoding(data) is None
+    assert detect(data)["encoding"] == "utf-8"
 
 
 def test_iso2022_jp_2004_without_base() -> None:
