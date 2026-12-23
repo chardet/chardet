@@ -21,7 +21,11 @@ from __future__ import annotations
 
 import codecs
 
-from chardet._utils import decodes_completely, decodes_without_error
+from chardet._utils import (
+    _DECODE_CHUNK_SIZE,
+    decodes_completely,
+    decodes_without_error,
+)
 from chardet.enums import EncodingEra
 from chardet.pipeline import DetectionDict
 from chardet.registry import REGISTRY
@@ -179,6 +183,20 @@ NARROWER_DISPLAY_NAMES: frozenset[str] = frozenset(
     {"big5hkscs", "euc_jis_2004", "iso2022_jp_2", "shift_jis_2004"}
 )
 
+#: Encodings whose narrower display codec decodes some bytes to different
+#: characters.  Python's ``big5hkscs`` follows the layout ETEN and the WHATWG
+#: ``Big5`` index use for the 0xC6 and 0xC7 rows; Python's ``big5`` follows an
+#: older Unicode table that orders them differently.  Both decode 0xC6 0xA1,
+#: to U+2460 CIRCLED DIGIT ONE and to U+30FE KATAKANA VOICED ITERATION MARK,
+#: and 243 pairs disagree that way.  A clean decode under the display codec
+#: is not enough for these; :func:`_reads_alike` compares the text.
+#:
+#: ``shift_jis_2004`` is left out although its display codec also reads two
+#: bytes differently.  There the display codec is the better reading: 0x5C
+#: and 0x7E are a backslash and a tilde to ``shift_jis`` and to the web, and
+#: a yen sign and an overline to ``shift_jis_2004``.  See ADR-0008.
+_REASSIGNED_BY_DISPLAY: frozenset[str] = frozenset({"big5hkscs"})
+
 
 def display_codec(encoding: str) -> str:
     """Return the codec that *encoding*'s display name resolves to.
@@ -192,6 +210,30 @@ def display_codec(encoding: str) -> str:
     :returns: The Python codec name behind the name the caller sees.
     """
     return codecs.lookup(_COMPAT_NAMES.get(encoding, encoding)).name
+
+
+def _reads_alike(data: bytes, encoding: str, display: str) -> bool:
+    """Return whether *encoding* and *display* decode *data* to the same text.
+
+    An incomplete sequence at the end of *data* is tolerated, as in
+    :func:`~chardet._utils.decodes_without_error`, and the chunks keep the
+    decoded text bounded the same way.
+
+    :param data: The bytes the caller will decode.
+    :param encoding: The internal codec name of the result.
+    :param display: The codec the public name resolves to.
+    :returns: ``True`` if both codecs read *data* as the same characters.
+    """
+    internal_decoder = codecs.getincrementaldecoder(encoding)()
+    display_decoder = codecs.getincrementaldecoder(display)()
+    try:
+        for pos in range(0, len(data), _DECODE_CHUNK_SIZE):
+            chunk = data[pos : pos + _DECODE_CHUNK_SIZE]
+            if internal_decoder.decode(chunk) != display_decoder.decode(chunk):
+                return False
+    except UnicodeError:
+        return False
+    return True
 
 
 def decodes_under_public_name(data: bytes, encoding: str, *, complete: bool) -> bool:
@@ -209,6 +251,8 @@ def decodes_under_public_name(data: bytes, encoding: str, *, complete: bool) -> 
         decode-safety flip asks.  ``False`` when *encoding* already passed
         the tolerant validity check: then only the display codec is
         checked, tolerating a cut sequence at the end as validity does.
+        For :data:`_REASSIGNED_BY_DISPLAY` that check also compares the
+        text.
     :returns: ``True`` if the caller's decode under the public name works.
     """
     if complete:
@@ -217,9 +261,12 @@ def decodes_under_public_name(data: bytes, encoding: str, *, complete: bool) -> 
         return encoding not in NARROWER_DISPLAY_NAMES or decodes_completely(
             data, _COMPAT_NAMES[encoding]
         )
-    return encoding not in NARROWER_DISPLAY_NAMES or decodes_without_error(
-        data, _COMPAT_NAMES[encoding]
-    )
+    if encoding not in NARROWER_DISPLAY_NAMES:
+        return True
+    display = _COMPAT_NAMES[encoding]
+    if encoding in _REASSIGNED_BY_DISPLAY:
+        return _reads_alike(data, encoding, display)
+    return decodes_without_error(data, display)
 
 
 def apply_compat_names(
@@ -234,9 +281,9 @@ def apply_compat_names(
     The internal name is the codec the pipeline validated the data under.
     For the names in :data:`NARROWER_DISPLAY_NAMES` the display name is a
     smaller codec, so when *data* is given the rename applies only if the
-    display codec decodes it; otherwise the internal name stands, which
-    Python's codecs accept as is.  Without *data* the rename is
-    unconditional, as before.
+    display codec decodes it, and for ``big5hkscs`` decodes it to the same
+    text; otherwise the internal name stands, which Python's codecs accept
+    as is.  Without *data* the rename is unconditional, as before.
 
     :param result: A detection result dict containing an ``"encoding"`` key.
     :param data: The bytes *result* was detected from, when known.

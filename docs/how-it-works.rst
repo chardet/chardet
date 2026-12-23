@@ -25,6 +25,9 @@ order:
    separated by nulls, such as ``find -print0`` output, are not UTF-16:
    when every non-null byte is printable ASCII and fewer than three
    quarters of the code units carry a null, the pattern is rejected.
+   A small image or archive can have the same null pattern, so data that
+   starts with one of the signatures in step 4 is reported as that file
+   type instead.
    The result has to decode the whole window, like every other answer.
 
 3. **Escape Sequences** — Identifies escape-based encodings like
@@ -65,7 +68,10 @@ order:
    bytes hold a null or another control byte other than tab, line feed,
    or carriage return. Real files in those formats always have one in
    their header. Without one, the stage gives no answer and the later
-   stages decide.
+   stages decide. A TAR archive starts with the name of its first member,
+   which can look like one of those signatures too, as ``MZreadme.txt``
+   does. A valid TAR header wins over such a name, but not over a
+   signature that stands on its own, like PNG's or a real executable's.
 
 5. **Binary Detection** — If more than 1% of the bytes are control
    bytes other than whitespace (nulls included), and the data is neither
@@ -81,7 +87,8 @@ order:
    Markup declarations are read the way the WHATWG prescan reads them:
    comments are skipped, a ``<meta`` inside a tag's quoted attribute
    value (another meta's included) is not a tag, a UTF-16 label found in ASCII
-   bytes is read as UTF-8, and ``x-user-defined`` means
+   bytes is read as UTF-8 (a UTF-16 or UTF-32 PEP 263 cookie is ignored,
+   since Python cannot read the file under it), and ``x-user-defined`` means
    Windows-1252. An XML declaration counts only at the start of the
    document, where a byte order mark, whitespace, and comments may
    come before it. A ``utf-7`` or

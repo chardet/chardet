@@ -1,7 +1,9 @@
 # tests/test_api.py
 from __future__ import annotations
 
+import tracemalloc
 import warnings
+from collections.abc import Callable
 
 import pytest
 
@@ -412,6 +414,31 @@ def test_detect_bytearray_input():
 def test_detect_all_bytearray_input():
     results = chardet.detect_all(bytearray(b"Hello world"))
     assert len(results) >= 1
+
+
+@pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
+def test_bytearray_cut_inside_a_character(detect: Callable[..., object]) -> None:
+    """The cap can cut a character, and the answer still matches ``bytes``.
+
+    The copy keeps one byte past ``max_bytes`` so that detection knows the
+    input was cut there.
+    """
+    data = "mamá está".encode()
+    assert detect(bytearray(data), max_bytes=4) == detect(data, max_bytes=4)
+
+
+@pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
+def test_bytearray_copy_is_bounded_by_max_bytes(detect: Callable[..., object]) -> None:
+    """Only the examined part of a large ``bytearray`` is copied."""
+    data = bytearray(b"plain text\n" * 500_000)
+    detect(b"load the models first caf\xe9")
+    tracemalloc.start()
+    try:
+        detect(data, max_bytes=64)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < len(data) // 2
 
 
 def test_detect_null_in_markup_charset():
