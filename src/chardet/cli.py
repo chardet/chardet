@@ -93,8 +93,6 @@ def _print_result(
         except UnicodeEncodeError:
             # A strict output stream may not represent every filename.
             encoding = sys.stdout.encoding
-            if encoding is None:
-                raise
             print(line.encode(encoding, errors="backslashreplace").decode(encoding))
 
 
