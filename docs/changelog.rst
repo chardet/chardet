@@ -125,6 +125,21 @@ Unreleased
   later.  No result changed.
   (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#448 <https://github.com/chardet/chardet/pull/448>`_)
+- The UTF-7 check's test for an email address like
+  ``user+detail@example.com`` now stops reading the domain's first
+  label at 63 bytes, the longest a label can be.  It used to read on to
+  the end of the input, once for every ``+`` ahead of the ``@``.  A
+  crafted input that fills the default 200 KB window took 43.5 ms per
+  ``detect()`` call on the compiled build and now takes 0.2 ms.
+  (`Samina <https://github.com/Samin061>`_,
+  `#454 <https://github.com/chardet/chardet/pull/454>`_)
+- ``read_models``, which training uses to load ``models.bin``, now
+  skips the zero entries instead of visiting all 65,536 in every
+  table.  Loading the 353 shipped models went from 335 ms to 121 ms in
+  our runs.  The result is identical, and ``detect()`` never calls it,
+  so detection speed is unchanged.
+  (`Dex Hünter <https://github.com/dexhunter>`_ via Aiden,
+  `#463 <https://github.com/chardet/chardet/pull/463>`_)
 
 **Bug Fixes:**
 
@@ -315,7 +330,7 @@ Unreleased
   ``cat a.txt | chardetect b.csv -``.  Since 7.0.0 it had tried to
   open a file named ``-``.  Use ``./-`` for a file that is really
   named that.
-  (`Aschenbath <https://github.com/Aschenbath>`_,
+  (`Nash Aschenbath <https://github.com/Aschenbath>`_,
   `#457 <https://github.com/chardet/chardet/pull/457>`_)
 - A ``<`` or ``>`` inside a ``<meta>`` tag's quoted attribute value no
   longer ends the tag.  A page with
@@ -323,8 +338,17 @@ Unreleased
   ahead of its real declaration used to come back as SHIFT_JIS at
   0.95.  A tag also has to be named exactly ``meta`` now, so
   ``<meta-data charset=...>`` is not a declaration.
-  (`Samin061 <https://github.com/Samin061>`_,
+  (`Samina <https://github.com/Samin061>`_,
   `#456 <https://github.com/chardet/chardet/pull/456>`_)
+- An EBCDIC label in a declaration that was read as ASCII is now
+  ignored.  ``<meta charset="cp037">``, ``encoding="IBM037"`` in an XML
+  prolog, or a ``# -*- coding: cp500 -*-`` cookie on an ASCII file used
+  to come back as an EBCDIC code page at 0.95 and is now ASCII.  Markup
+  the ASCII scans can read was not written in EBCDIC, so the label
+  cannot be right.  A declaration in real EBCDIC markup is still
+  honored.
+  (`Samina <https://github.com/Samin061>`_,
+  `#464 <https://github.com/chardet/chardet/pull/464>`_)
 
 **Documentation:**
 
@@ -359,6 +383,13 @@ Unreleased
   runners sometimes missed.
   (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#421 <https://github.com/chardet/chardet/pull/421>`_)
+- The test that checks each fast path beats statistical detection is
+  now skipped when coverage traces with a Python function, as it does
+  on free-threaded 3.13.  That tracer slows Python about 20x and cannot
+  see work done in C, so the test failed when a change moved work into
+  C and made detection faster.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#468 <https://github.com/chardet/chardet/pull/468>`_)
 - Prebuilt mypyc wheels are now published for Windows ARM64, and CI
   runs the test suite there on Python 3.14.  Python 3.10 on ARM64
   Windows gets the pure-Python wheel instead, because mypy's ``librt``
