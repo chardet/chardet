@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import codecs
+import itertools
 
 import pytest
 
 from chardet import detect
+from chardet._utils import _DECODE_CHUNK_SIZE
 from chardet.output_names import (
     _COMPAT_NAMES,
-    _REASSIGNED_LEAD_BYTES,
+    _REASSIGNED_BY_DISPLAY,
     NARROWER_DISPLAY_NAMES,
     PREFERRED_SUPERSET,
     apply_compat_names,
@@ -273,13 +275,13 @@ def _reading(raw: bytes, encoding: str) -> str | None:
         return None
 
 
-def test_reassigned_lead_bytes_match_codecs() -> None:
-    """The table is every row a narrowing display codec reads differently.
+def test_reassigned_by_display_matches_codecs() -> None:
+    """The set is every narrowing display codec that changes a character.
 
     Pairs that disagree inside ASCII are left out: there the display codec
     is the one reading the byte as the ASCII character it is.
     """
-    table = {}
+    reassigned = set()
     for internal in NARROWER_DISPLAY_NAMES:
         display = codecs.lookup(_COMPAT_NAMES[internal]).name
         if any(
@@ -287,18 +289,12 @@ def test_reassigned_lead_bytes_match_codecs() -> None:
             for b in range(0x80)
         ):
             continue
-        leads = {
-            lead
-            for lead in range(0x80, 0x100)
-            for trail in range(0x100)
-            if _reading(bytes([lead, trail]), internal) is not None
-            and _reading(bytes([lead, trail]), display) is not None
-            and _reading(bytes([lead, trail]), internal)
-            != _reading(bytes([lead, trail]), display)
-        }
-        if leads:
-            table[internal] = bytes(sorted(leads))
-    assert table == _REASSIGNED_LEAD_BYTES
+        for pair in itertools.product(range(0x80, 0x100), range(0x100)):
+            readings = {_reading(bytes(pair), name) for name in (internal, display)}
+            if None not in readings and len(readings) == 2:
+                reassigned.add(internal)
+                break
+    assert reassigned == _REASSIGNED_BY_DISPLAY
 
 
 def test_compat_rename_skipped_when_big5_reassigns_a_row() -> None:
@@ -312,13 +308,12 @@ def test_compat_rename_skipped_when_big5_reassigns_a_row() -> None:
 
 
 def test_compat_rename_applied_when_big5_reads_the_window_alike() -> None:
-    """A window with no reassigned lead byte keeps the single decode check."""
+    """Ordinary Chinese text reads the same under both names."""
     data = "香港特別行政區".encode("big5hkscs")
-    assert not any(lead in data for lead in b"\xc6\xc7")
     assert apply_compat_names({"encoding": "big5hkscs"}, data)["encoding"] == "Big5"
 
 
-def test_compat_rename_applied_when_a_reassigned_lead_is_only_a_trail() -> None:
+def test_compat_rename_applied_when_0xc6_is_only_a_trail() -> None:
     """0xC6 as the second byte of a pair is not a disagreement."""
     data = "香港".encode("big5hkscs") + b"\xa1\xc6"
     assert 0xC6 in data
@@ -359,6 +354,35 @@ def test_compat_rename_keeps_the_ascii_reading_for_shift_jis() -> None:
         apply_compat_names({"encoding": "shift_jis_2004"}, data)["encoding"]
         == "SHIFT_JIS"
     )
+
+
+def test_compat_rename_compares_text_across_a_chunk_edge() -> None:
+    """A pair split between two chunks is still compared."""
+    prefix = b"a" * (_DECODE_CHUNK_SIZE - 1)
+    alike = prefix + "香港".encode("big5hkscs")
+    assert apply_compat_names({"encoding": "big5hkscs"}, alike)["encoding"] == "Big5"
+    split = prefix + b"\xc6\xa1"
+    assert (
+        apply_compat_names({"encoding": "big5hkscs"}, split)["encoding"] == "big5hkscs"
+    )
+
+
+def test_big5_layout_follows_the_web_not_pythons_big5_codec() -> None:
+    """The same characters have different bytes in the two layouts.
+
+    The bytes alone do not say which was meant, so chardet follows the
+    WHATWG index (ADR-0008).  Text written with Python's ``big5`` codec is
+    read wrongly as the price.
+    """
+    prose = "香港特別行政區政府新聞公報：本署今日公布最新的統計數字，詳情請參閱附件。"
+    digits = "①②③"
+    web = (prose + digits).encode("big5hkscs")
+    python_big5 = (prose + digits).encode("big5")
+    assert web != python_big5
+    for data in (web, python_big5):
+        assert detect(data)["encoding"] == "big5hkscs"
+    assert web.decode("big5hkscs").endswith(digits)
+    assert not python_big5.decode("big5hkscs").endswith(digits)
 
 
 def test_detect_reports_a_name_that_reads_the_hkscs_rows() -> None:
