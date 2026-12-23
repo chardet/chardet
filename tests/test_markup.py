@@ -436,7 +436,21 @@ def test_unclosed_meta_does_not_swallow_the_next_one():
 
 
 @pytest.mark.parametrize(
-    "label", [b"utf-16", b"utf-16le", b"UTF-16BE", b"utf-32", b"utf-32le"]
+    "label",
+    [
+        b"utf-16",
+        b"utf-16le",
+        b"UTF-16BE",
+        b"utf-32",
+        b"utf-32le",
+        # WHATWG labels of UTF-16LE and UTF-16BE that Python has no codec for
+        b"unicode",
+        b"UCS-2",
+        b"csunicode",
+        b"iso-10646-ucs-2",
+        b"unicodefeff",
+        b"unicodeFFFE",
+    ],
 )
 def test_utf16_label_in_ascii_markup_reads_as_utf8(label: bytes):
     """A UTF-16 or UTF-32 label found in ASCII bytes cannot be right.

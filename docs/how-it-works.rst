@@ -25,6 +25,9 @@ order:
    separated by nulls, such as ``find -print0`` output, are not UTF-16:
    when every non-null byte is printable ASCII and fewer than three
    quarters of the code units carry a null, the pattern is rejected.
+   A small image or archive can have the same null pattern, so data that
+   starts with one of the signatures in step 4 is reported as that file
+   type instead.
    The result has to decode the whole window, like every other answer.
 
 3. **Escape Sequences** — Identifies escape-based encodings like
