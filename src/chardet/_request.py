@@ -180,8 +180,9 @@ class DetectionRequest:
         each checked against *window* so the reported name decodes it.
         That costs one whole-window decode for a remapped superset and one
         for a display name in
-        :data:`~chardet.output_names.NARROWER_DISPLAY_NAMES`, none
-        otherwise.
+        :data:`~chardet.output_names.NARROWER_DISPLAY_NAMES`, or two for
+        ``big5hkscs``, whose text is compared under both names.  Other
+        results cost none.
 
         :param results: Ranked results from :meth:`run`.
         :param window: The bytes the verdict is about (``data[:max_bytes]``).

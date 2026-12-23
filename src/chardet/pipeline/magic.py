@@ -6,7 +6,7 @@ annotations.
 """
 
 from chardet._utils import count_deleted
-from chardet.pipeline import ASCII_TEXT_BYTES, DetectionResult
+from chardet.pipeline import ASCII_TEXT_BYTES, HIGH_BYTES, DetectionResult
 
 # (prefix_bytes, mime_type) — longest prefix first to avoid shorter prefixes
 # shadowing longer ones. All entries match at offset 0.
@@ -109,6 +109,18 @@ _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
 _TAR_SIGNATURES: tuple[bytes, ...] = (b"ustar\x00", b"ustar ")
+_TAR_HEADER_SIZE = 512
+_TAR_CHECKSUM_OFFSET = 148
+_TAR_CHECKSUM_SIZE = 8
+
+# Signatures that are taken for a file name when a valid TAR header follows.
+# "MZ" has its own check, and no ordinary file name holds the newline in
+# "dex\n".
+_FILE_NAME_PREFIXES: tuple[bytes, ...] = tuple(
+    sorted(_TEXT_PLAUSIBLE_PREFIXES - {b"MZ", b"dex\n"})
+)
+# Where a DOS header keeps e_lfanew, the offset of the PE header.
+_E_LFANEW_OFFSET = 60
 
 # RIFF container subtypes — determined by bytes 8-11
 _RIFF_SUBTYPES: dict[bytes, str] = {
@@ -155,13 +167,18 @@ _ZIP_FILENAME_PREFIXES: tuple[tuple[bytes, str], ...] = (
         b"ppt/",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ),
-    # Java
-    (b"META-INF/MANIFEST.MF", "application/java-archive"),
-    # Android
-    (b"AndroidManifest.xml", "application/vnd.android.package-archive"),
-    # EPUB
-    (b"META-INF/container.xml", "application/epub+zip"),
 )
+
+# These are complete entry names, not directory prefixes.  A backup such as
+# AndroidManifest.xml.bak is not the APK's manifest.
+_ZIP_FILENAMES: dict[bytes, str] = {
+    # Java
+    b"META-INF/MANIFEST.MF": "application/java-archive",
+    # Android
+    b"AndroidManifest.xml": "application/vnd.android.package-archive",
+    # EPUB
+    b"META-INF/container.xml": "application/epub+zip",
+}
 
 # Filename suffix → MIME type (checked against each entry's filename)
 _ZIP_FILENAME_SUFFIXES: tuple[tuple[bytes, str], ...] = (
@@ -203,7 +220,7 @@ def _classify_zip(data: bytes) -> str:
     Scans for local file header signatures within the first
     ``_ZIP_SCAN_LIMIT`` bytes.  For each entry, checks the filename
     against known prefixes/suffixes, and for ``mimetype`` entries reads
-    the uncompressed content to detect OpenDocument formats.
+    the uncompressed content to detect EPUB and OpenDocument formats.
 
     **Limitation:** when an entry has the data-descriptor flag (bit 3)
     set, the compressed size in the header is 0 and we cannot skip past
@@ -228,11 +245,14 @@ def _classify_zip(data: bytes) -> str:
         for prefix, mime in _ZIP_FILENAME_PREFIXES:
             if name.startswith(prefix):
                 return mime
+        exact_mime = _ZIP_FILENAMES.get(name)
+        if exact_mime is not None:
+            return exact_mime
         # Check filename suffixes
         for suffix, mime in _ZIP_FILENAME_SUFFIXES:
             if suffix in name:
                 return mime
-        # OpenDocument: "mimetype" entry with uncompressed content
+        # EPUB and OpenDocument store an uncompressed "mimetype" entry.
         if name == b"mimetype":
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
@@ -240,6 +260,10 @@ def _classify_zip(data: bytes) -> str:
                 content_len = int.from_bytes(scan[idx + 22 : idx + 26], "little")
                 if len(scan) >= content_start + content_len:
                     content = scan[content_start : content_start + content_len]
+                    # EPUB puts this entry first. Its container.xml may be
+                    # beyond the scan limit if a large chapter precedes it.
+                    if idx == 0 and content == b"application/epub+zip":
+                        return "application/epub+zip"
                     if content in _OPENDOCUMENT_MIMES:
                         return content.decode("ascii")
         # Advance past this entry's extra field and content to avoid
@@ -259,6 +283,56 @@ def _make_result(mime: str) -> DetectionResult:
     return DetectionResult(encoding=None, confidence=1.0, language=None, mime_type=mime)
 
 
+def _has_valid_tar_header(data: bytes) -> bool:
+    """Return whether *data* starts with a whole TAR header and its checksum.
+
+    The checksum is the sum of the header's bytes with the checksum field
+    itself read as spaces.  Some old writers summed the bytes as signed
+    values, so that sum is accepted too, as ``tarfile`` does.
+    """
+    if (
+        len(data) < _TAR_HEADER_SIZE
+        or data[_TAR_OFFSET : _TAR_OFFSET + 6] not in _TAR_SIGNATURES
+    ):
+        return False
+    field_end = _TAR_CHECKSUM_OFFSET + _TAR_CHECKSUM_SIZE
+    try:
+        checksum = int(data[_TAR_CHECKSUM_OFFSET:field_end].strip(b"\x00 "), 8)
+    except ValueError:
+        return False
+    header = (
+        data[:_TAR_CHECKSUM_OFFSET]
+        + b" " * _TAR_CHECKSUM_SIZE
+        + data[field_end:_TAR_HEADER_SIZE]
+    )
+    unsigned = sum(header)
+    return checksum in (unsigned, unsigned - 256 * count_deleted(header, HIGH_BYTES))
+
+
+def _signature_may_be_file_name(data: bytes) -> bool:
+    """Return whether the signature *data* starts with may be a file name.
+
+    Asked only when a valid TAR header follows.  That header does not prove
+    the file is only a TAR: the bytes it needs are free in many formats, so
+    an executable can carry one and still run.  The TAR answer therefore
+    wins only over a signature that cannot hold up on its own.
+    """
+    if data.startswith(_FILE_NAME_PREFIXES):
+        return True
+    if data.startswith(b"MZ"):
+        # A PE's e_lfanew is never zero, and is always zero under a member
+        # name shorter than 60 bytes.  A name of 64 bytes or more fills the
+        # DOS header with text, which the text gate would reject anyway.
+        return (
+            data[_E_LFANEW_OFFSET : _E_LFANEW_OFFSET + 4] == b"\x00" * 4
+            or count_deleted(data[:_TEXT_GATE_BYTES], _NON_TEXT_ASCII) == 0
+        )
+    if data.startswith(b"%PDF-"):
+        # A real PDF names its version next, like "1.7".
+        return not (data[5:6].isdigit() and data[6:7] == b"." and data[7:8].isdigit())
+    return False
+
+
 def detect_magic(data: bytes) -> DetectionResult | None:
     """Check *data* for known binary file magic numbers.
 
@@ -268,6 +342,11 @@ def detect_magic(data: bytes) -> DetectionResult | None:
     """
     if not data:
         return None
+
+    # A TAR starts with its first member's name, which can itself begin with
+    # MZ, ID3, or another signature below.
+    if _has_valid_tar_header(data) and _signature_may_be_file_name(data):
+        return _make_result("application/x-tar")
 
     # Check ftyp box (MP4/MOV/HEIC/AVIF) — "ftyp" at offset 4.
     # Bytes 0-3 are the box size (big-endian uint32).  Valid ftyp boxes
