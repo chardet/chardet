@@ -852,6 +852,13 @@ def test_detect_unknown_include_raises():
         chardet.detect(b"Hello", include_encodings=["not-a-real-encoding"])
 
 
+def test_detect_include_accepts_python_codec_name():
+    """``euc_jp`` is how Python itself spells EUC-JP."""
+    data = "東京".encode("euc_jp")
+    result = chardet.detect(data, include_encodings=["euc_jp"])
+    assert result["encoding"] == "EUC-JP"
+
+
 def test_detect_unknown_exclude_raises():
     with pytest.raises(ValueError, match="Unknown encoding"):
         chardet.detect(b"Hello", exclude_encodings=["not-a-real-encoding"])

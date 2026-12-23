@@ -359,6 +359,7 @@ def test_pep263_cookie_after_code_does_not_override_utf8():
         (b"utf-8-sig", "utf-8"),
         (b"utf_8", "utf-8"),
         (b"cp1251", "cp1251"),
+        (b"euc_jp", "euc_jis_2004"),
     ],
 )
 def test_pep263_names_resolve_like_tokenize(name: bytes, expected: str):

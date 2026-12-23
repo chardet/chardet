@@ -63,7 +63,7 @@ Modern Web
      - CP949, ms949, uhc, windows-949, csksc56011987, iso-ir-149, ks_c_5601-1987, ks_c_5601-1989, ksc5601, ksc_5601
      - Yes
    * - euc_jis_2004
-     - EUC-JIS-2004, euc-jp, eucjp, ujis, u-jis, euc-jisx0213, cseucpkdfmtjapanese, x-euc-jp
+     - EUC-JIS-2004, euc-jp, euc_jp, eucjp, ujis, u-jis, euc-jisx0213, euc_jisx0213, cseucpkdfmtjapanese, x-euc-jp
      - Yes
    * - euc_kr
      - EUC-KR, euckr, cseuckr
@@ -72,10 +72,10 @@ Modern Web
      - GB18030, gb-18030, gb2312, gbk, csgb2312, gb_2312, gb_2312-80, x-gbk, csiso58gb231280, iso-ir-58, csgb18030, csgbk, cp936, ms936, windows-936
      - Yes
    * - iso2022_jp_2
-     - ISO-2022-JP-2, iso-2022-jp, csiso2022jp, iso2022-jp-1, csiso2022jp2
+     - ISO-2022-JP-2, iso-2022-jp, iso2022_jp, csiso2022jp, iso2022-jp-1, iso2022_jp_1, csiso2022jp2
      - Yes
    * - iso2022_jp_2004
-     - ISO-2022-JP-2004, iso2022-jp-3
+     - ISO-2022-JP-2004, iso2022-jp-3, iso2022_jp_3
      - Yes
    * - iso2022_jp_ext
      - ISO-2022-JP-EXT
@@ -87,7 +87,7 @@ Modern Web
      - KOI8-U, koi8u, koi8-ru, cskoi8u
      - No
    * - shift_jis_2004
-     - Shift-JIS-2004, Shift_JIS_2004, shift_jis, sjis, shiftjis, s_jis, shift-jisx0213, x-sjis, csshiftjis, ms_kanji
+     - Shift-JIS-2004, Shift_JIS_2004, shift_jis, sjis, shiftjis, s_jis, shift-jisx0213, shift_jisx0213, x-sjis, csshiftjis, ms_kanji
      - Yes
    * - tis-620
      - TIS-620, tis620, iso-8859-11, iso8859-11, iso885911, cstis620
