@@ -183,6 +183,10 @@ way ``big5hkscs`` does, so data holding one of those pairs is reported as
 ``big5hkscs``.  Text that was written with Python's own ``big5`` codec
 and uses those characters is read wrongly as a result.
 
+With ``compat_names=False``, Shift_JIS data that holds an ASCII backslash
+or tilde is reported as ``cp932`` when that decodes it, because
+Python's ``shift_jis_2004`` codec reads those two bytes as ``¥`` and ``‾``.
+
 .. list-table:: Encoding names by parameter combination
    :header-rows: 1
    :widths: 20 20 20 20 20
