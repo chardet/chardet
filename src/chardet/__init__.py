@@ -26,10 +26,16 @@ __all__ = [
 
 
 def _as_bytes(byte_str: bytes | bytearray, max_bytes: int) -> bytes:
-    """Bound plain bytearray copies, keeping one byte past the cap for truncation."""
+    """Return *byte_str* as ``bytes``, copying no more than detection reads.
+
+    A plain ``bytearray`` is cut to *max_bytes* plus one: the extra byte
+    tells the pipeline that the input went on past the cap.  Subclasses are
+    copied whole, since they can define their own ``__bytes__``.
+    """
     if type(byte_str) is bytearray:
-        with memoryview(byte_str) as view, view[: max_bytes + 1] as window:
-            return bytes(window)
+        # A slice, not a memoryview: while a view is open, another thread
+        # that appends to the caller's buffer gets a BufferError.
+        byte_str = byte_str[: max_bytes + 1]
     return byte_str if isinstance(byte_str, bytes) else bytes(byte_str)
 
 
