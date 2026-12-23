@@ -7,11 +7,26 @@ import zipfile
 
 import pytest
 
+import chardet
 from chardet.pipeline.magic import (
     _TEXT_GATE_BYTES,
     _TEXT_PLAUSIBLE_PREFIXES,
     detect_magic,
 )
+
+
+@pytest.mark.parametrize("comment", [b"", b"No files matched the export filter"])
+def test_empty_zip_archive(comment: bytes) -> None:
+    """A ZIP with no members consists of its end-of-central-directory record."""
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.comment = comment
+    data = output.getvalue()
+
+    result = detect_magic(data)
+    assert result is not None
+    assert result.mime_type == "application/zip"
+    assert chardet.detect(data)["mime_type"] == "application/zip"
 
 
 @pytest.mark.parametrize(
@@ -447,6 +462,25 @@ class TestZipSubtypeDetection:
         assert result is not None
         assert result.mime_type == "application/epub+zip"
 
+    def test_epub_via_mimetype(self) -> None:
+        """A chapter before container.xml can push it past the ZIP scan limit."""
+        data = (
+            _make_zip_local_entry(b"mimetype", b"application/epub+zip")
+            + _make_zip_local_entry(b"chapter.xhtml", b"<p>Text</p>" * 500)
+            + _make_zip_local_entry(b"META-INF/container.xml")
+        )
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/epub+zip"
+
+    def test_epub_mimetype_must_be_first(self) -> None:
+        data = _make_zip_local_entry(b"notes.txt") + _make_zip_local_entry(
+            b"mimetype", b"application/epub+zip"
+        )
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
+
     def test_epub_via_container_xml(self) -> None:
         """EPUB detected by META-INF/container.xml even without mimetype entry."""
         data = _make_zip_local_entry(b"META-INF/container.xml")
@@ -507,6 +541,20 @@ class TestZipSubtypeDetection:
         assert result.mime_type == "application/vnd.oasis.opendocument.graphics"
 
     # --- False positive resistance ---
+
+    @pytest.mark.parametrize(
+        "filename",
+        [
+            b"META-INF/MANIFEST.MF.bak",
+            b"AndroidManifest.xml.bak",
+            b"META-INF/container.xml.bak",
+        ],
+    )
+    def test_backup_marker_is_not_a_subtype(self, filename: bytes) -> None:
+        """A backup of a format marker does not turn a plain ZIP into that format."""
+        result = detect_magic(_make_zip_local_entry(filename, b"backup"))
+        assert result is not None
+        assert result.mime_type == "application/zip"
 
     def test_zip_pk_in_file_content_not_misclassified(self) -> None:
         """PK signature inside stored file content must not cause false match.

@@ -105,7 +105,7 @@ A build with both hooks leaves nothing behind — the Cython hook's `finalize` d
 All detection flows through `run_pipeline()`, which runs stages in order — each stage either returns a definitive result or passes to the next:
 
 1. **BOM** (`bom.py`) — byte order mark → confidence 1.0
-2. **UTF-16/32 patterns** (`utf1632.py`) — null-byte patterns for BOM-less Unicode
+2. **UTF-16/32 patterns** (`utf1632.py`) — null-byte patterns for BOM-less Unicode; a file signature (stage 4) beats the answer, except for the few signatures UTF-16/32 text can start with
 3. **Escape sequences** (`escape.py`) — ISO-2022-JP/KR, HZ-GB-2312, UTF-7; each decode-checked over the window. A UTF-7 shifted run must decode to text that shares a Unicode script (`_unicode_scripts.py`, generated from `Scripts.txt` by `scripts/generate_unicode_scripts.py`, never edited by hand), a run of one character must be in a UAX #31 Recommended Script (and, for Han and Hangul, in a national character set), and a `+` inside an email address is not a shift. A declared charset that decodes the window beats the answer (and the BOM stage's UTF-7 signature), unless both are ISO-2022 names; the orchestrator makes that call
 4. **Magic numbers** (`magic.py`) — file signature detection (e.g., PDF, images)
 5. **Binary detection** (`binary.py`) — null bytes / control chars → encoding=None

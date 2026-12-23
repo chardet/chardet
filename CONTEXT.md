@@ -39,7 +39,7 @@ A function in `chardet.pipeline.<name>` invoked by the **Orchestrator**. Statele
 Listed in execution order. Each stage's name matches its module in `chardet.pipeline/`.
 
 1. **BOM** — byte order mark detection. Confidence 1.0.
-2. **UTF-16/32 patterns** — null-byte patterns for BOM-less Unicode.
+2. **UTF-16/32 patterns** — null-byte patterns for BOM-less Unicode. Yields to a file signature, since a small image or archive can have the same pattern.
 3. **Escape sequences** — ISO-2022-JP/KR, HZ-GB-2312.
 4. **Magic numbers** — 40+ binary file signatures (PNG, PDF, ZIP, etc.) plus ZIP-entry-name disambiguation for OOXML/EPUB.
 5. **Binary detection** — null-byte / control-char threshold for unrecognized binary. EBCDIC tab/newline controls do not count as binary evidence when the data is high-byte-dominated (plausibly EBCDIC text).
@@ -139,7 +139,7 @@ One call's resolved options and the work they drive. `detect`, `detect_all`, and
 Turning ranked `DetectionResult`s into public dicts: the **preferred-superset remapping** when asked for, then the **display name**, each checked against the **examination window** so the reported name decodes it. Also where `detect_all`'s threshold filter, sort, and one-name-once rule live.
 
 **Public name**:
-The encoding name the caller sees after **rendering**. `output_names.decodes_under_public_name` is the one predicate for "does this data decode under that name", used by rendering and by the decode-safety flip in post-processing.
+The encoding name the caller sees after **rendering**. `output_names.decodes_under_public_name` is the one predicate for "does this data decode under that name", used by rendering and by the decode-safety flip in post-processing. Decoding is the whole promise, with one exception: `Big5` must also give the same text as `big5hkscs`, because the two codecs disagree on 243 byte pairs (ADR-0008).
 
 **Canonical name**:
 The internal codec name a stage produces (e.g. `windows-1252`, `cp932`). Lowercase, codec-registry-matched.

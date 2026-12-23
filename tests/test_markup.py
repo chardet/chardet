@@ -410,6 +410,7 @@ def test_pep263_cookie_after_code_does_not_override_utf8():
         (b"utf-8-sig", "utf-8"),
         (b"utf_8", "utf-8"),
         (b"cp1251", "cp1251"),
+        (b"euc_jp", "euc_jis_2004"),
     ],
 )
 def test_pep263_names_resolve_like_tokenize(name: bytes, expected: str):
@@ -487,7 +488,21 @@ def test_unclosed_meta_does_not_swallow_the_next_one():
 
 
 @pytest.mark.parametrize(
-    "label", [b"utf-16", b"utf-16le", b"UTF-16BE", b"utf-32", b"utf-32le"]
+    "label",
+    [
+        b"utf-16",
+        b"utf-16le",
+        b"UTF-16BE",
+        b"utf-32",
+        b"utf-32le",
+        # WHATWG labels of UTF-16LE and UTF-16BE that Python has no codec for
+        b"unicode",
+        b"UCS-2",
+        b"csunicode",
+        b"iso-10646-ucs-2",
+        b"unicodefeff",
+        b"unicodeFFFE",
+    ],
 )
 def test_utf16_label_in_ascii_markup_reads_as_utf8(label: bytes):
     """A UTF-16 or UTF-32 label found in ASCII bytes cannot be right.

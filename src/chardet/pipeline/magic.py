@@ -47,6 +47,9 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"Rar!\x1a\x07\x01\x00", "application/vnd.rar"),
     (b"Rar!\x1a\x07\x00", "application/vnd.rar"),
     (b"\x28\xb5\x2f\xfd", "application/zstd"),
+    # An empty ZIP starts at its end-of-central-directory record: no local
+    # file header exists for the subtype scan below to find.
+    (b"PK\x05\x06", "application/zip"),
     # Documents / Data
     (b"%PDF-", "application/pdf"),
     (b"SQLite format 3\x00", "application/x-sqlite3"),
@@ -94,6 +97,17 @@ _NON_TEXT_ASCII: bytes = bytes(range(0x80)).translate(None, ASCII_TEXT_BYTES)
 # it happens to be printable.  Reading no further keeps the check
 # constant-time and lets text with a later form feed or null through.
 _TEXT_GATE_BYTES = 64
+
+# Signatures whose bytes are also the first characters of plausible UTF-16
+# or UTF-32 text.  Every other signature would need the text to open with a
+# control character, a private-use one, or an unlikely run of CJK.
+_WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
+    b"\xff\x0a",  # U+FF0A FULLWIDTH ASTERISK in UTF-16-BE
+    b"\x1f\x8b",  # a CJK ideograph in UTF-16-LE, Greek in UTF-16-BE
+    b"MZ",  # a CJK ideograph in either byte order
+    b"\x00\x00\x01\x00",  # U+0100, the Latvian capital A, in UTF-32-BE
+    b"\x00\x01\x00\x00",  # the same letter in UTF-32-LE
+)
 
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
@@ -156,13 +170,18 @@ _ZIP_FILENAME_PREFIXES: tuple[tuple[bytes, str], ...] = (
         b"ppt/",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ),
-    # Java
-    (b"META-INF/MANIFEST.MF", "application/java-archive"),
-    # Android
-    (b"AndroidManifest.xml", "application/vnd.android.package-archive"),
-    # EPUB
-    (b"META-INF/container.xml", "application/epub+zip"),
 )
+
+# These are complete entry names, not directory prefixes.  A backup such as
+# AndroidManifest.xml.bak is not the APK's manifest.
+_ZIP_FILENAMES: dict[bytes, str] = {
+    # Java
+    b"META-INF/MANIFEST.MF": "application/java-archive",
+    # Android
+    b"AndroidManifest.xml": "application/vnd.android.package-archive",
+    # EPUB
+    b"META-INF/container.xml": "application/epub+zip",
+}
 
 # Filename suffix → MIME type (checked against each entry's filename)
 _ZIP_FILENAME_SUFFIXES: tuple[tuple[bytes, str], ...] = (
@@ -204,7 +223,7 @@ def _classify_zip(data: bytes) -> str:
     Scans for local file header signatures within the first
     ``_ZIP_SCAN_LIMIT`` bytes.  For each entry, checks the filename
     against known prefixes/suffixes, and for ``mimetype`` entries reads
-    the uncompressed content to detect OpenDocument formats.
+    the uncompressed content to detect EPUB and OpenDocument formats.
 
     **Limitation:** when an entry has the data-descriptor flag (bit 3)
     set, the compressed size in the header is 0 and we cannot skip past
@@ -229,11 +248,14 @@ def _classify_zip(data: bytes) -> str:
         for prefix, mime in _ZIP_FILENAME_PREFIXES:
             if name.startswith(prefix):
                 return mime
+        exact_mime = _ZIP_FILENAMES.get(name)
+        if exact_mime is not None:
+            return exact_mime
         # Check filename suffixes
         for suffix, mime in _ZIP_FILENAME_SUFFIXES:
             if suffix in name:
                 return mime
-        # OpenDocument: "mimetype" entry with uncompressed content
+        # EPUB and OpenDocument store an uncompressed "mimetype" entry.
         if name == b"mimetype":
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
@@ -241,6 +263,10 @@ def _classify_zip(data: bytes) -> str:
                 content_len = int.from_bytes(scan[idx + 22 : idx + 26], "little")
                 if len(scan) >= content_start + content_len:
                     content = scan[content_start : content_start + content_len]
+                    # EPUB puts this entry first. Its container.xml may be
+                    # beyond the scan limit if a large chapter precedes it.
+                    if idx == 0 and content == b"application/epub+zip":
+                        return "application/epub+zip"
                     if content in _OPENDOCUMENT_MIMES:
                         return content.decode("ascii")
         # Advance past this entry's extra field and content to avoid
@@ -397,3 +423,20 @@ def detect_magic(data: bytes) -> DetectionResult | None:
             return _make_result("image/bmp")
 
     return None
+
+
+def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
+    """Check data that reads as BOM-less UTF-16 or UTF-32 for a signature.
+
+    The null bytes in a small PNG, GIF or ZIP can look like UTF-16, and most
+    16-bit values are assigned characters, so such a file decodes without an
+    error.  A signature is the better evidence, except for the few that
+    ordinary UTF-16 or UTF-32 text can start with.
+
+    :param data: The raw byte data to examine.
+    :returns: The :func:`detect_magic` result, or ``None`` when there is no
+        signature or the text reading should stand.
+    """
+    if data.startswith(_WIDE_TEXT_PREFIXES):
+        return None
+    return detect_magic(data)
