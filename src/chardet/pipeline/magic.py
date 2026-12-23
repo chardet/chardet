@@ -95,6 +95,17 @@ _NON_TEXT_ASCII: bytes = bytes(range(0x80)).translate(None, ASCII_TEXT_BYTES)
 # constant-time and lets text with a later form feed or null through.
 _TEXT_GATE_BYTES = 64
 
+# Signatures whose bytes are also the first characters of plausible UTF-16
+# or UTF-32 text.  Every other signature would need the text to open with a
+# control character, a private-use one, or an unlikely run of CJK.
+_WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
+    b"\xff\x0a",  # U+FF0A FULLWIDTH ASTERISK in UTF-16-BE
+    b"\x1f\x8b",  # a CJK ideograph in UTF-16-LE, Greek in UTF-16-BE
+    b"MZ",  # a CJK ideograph in either byte order
+    b"\x00\x00\x01\x00",  # U+0100, the Latvian capital A, in UTF-32-BE
+    b"\x00\x01\x00\x00",  # the same letter in UTF-32-LE
+)
+
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
 _TAR_SIGNATURES: tuple[bytes, ...] = (b"ustar\x00", b"ustar ")
@@ -330,3 +341,20 @@ def detect_magic(data: bytes) -> DetectionResult | None:
             return _make_result("image/bmp")
 
     return None
+
+
+def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
+    """Check data that reads as BOM-less UTF-16 or UTF-32 for a signature.
+
+    The null bytes in a small PNG, GIF or ZIP can look like UTF-16, and most
+    16-bit values are assigned characters, so such a file decodes without an
+    error.  A signature is the better evidence, except for the few that
+    ordinary UTF-16 or UTF-32 text can start with.
+
+    :param data: The raw byte data to examine.
+    :returns: The :func:`detect_magic` result, or ``None`` when there is no
+        signature or the text reading should stand.
+    """
+    if data.startswith(_WIDE_TEXT_PREFIXES):
+        return None
+    return detect_magic(data)
