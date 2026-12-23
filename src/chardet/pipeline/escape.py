@@ -483,8 +483,8 @@ def _has_valid_utf7_sequences(data: bytes, max_start: int, max_end: int) -> bool
 def _iso2022_variant(data: bytes) -> tuple[str, str] | None:
     """Name the ISO-2022 variant whose designations appear in *data*.
 
-    :returns: ``(encoding, language)`` or ``None`` when no designation is
-        present.
+    :returns: ``(encoding, language)``, or ``None`` when *data* designates
+        no charset, or only a G2 one that no SS2 ever uses.
     """
     # ISO-2022-JP-2004: JIS X 0213 designations are unique to this variant.
     # Python's codec reads the 2004 plane-1 (Q) and plane-2 (P) designations
@@ -512,9 +512,27 @@ def _iso2022_variant(data: bytes) -> tuple[str, str] | None:
         # decodes all base sequences correctly.
         return "iso2022_jp_2", "ja"
 
-    # ISO-2022-KR: ESC sequence for KS C 5601
+    # ISO-2022-KR: ESC sequence for KS C 5601.  Checked before the JP-2
+    # designations below: before Python 3.15.3 the iso2022_kr codec also
+    # accepts ESC $ ( C, while iso2022_jp_2 passes the SO/SI shifts of a KR
+    # stream through as text, so the decode gate would not catch the mix-up.
     if b"\x1b$)C" in data:
         return "iso2022_kr", "ko"
+
+    # ISO-2022-JP-2: GB 2312 and KS X 1001.  RFC 1554 writes the GB 2312
+    # designation as ESC $ A; Python's encoder writes ESC $ ( A.  With no JIS
+    # designation in the data, the one charset used names the language.
+    has_gb2312 = b"\x1b$A" in data or b"\x1b$(A" in data
+    has_ksx1001 = b"\x1b$(C" in data
+    if has_gb2312 or has_ksx1001:
+        if has_gb2312 and has_ksx1001:
+            return "iso2022_jp_2", "ja"
+        return "iso2022_jp_2", "zh" if has_gb2312 else "ko"
+
+    # ISO-2022-JP-2: ISO-8859-1 and ISO-8859-7 are designated to G2, which
+    # only emits characters through SS2 (ESC N).
+    if (b"\x1b.A" in data or b"\x1b.F" in data) and b"\x1bN" in data:
+        return "iso2022_jp_2", "ja"
 
     return None
 
@@ -537,7 +555,10 @@ def detect_escape_encoding(data: bytes) -> DetectionResult | None:
     if not has_esc and not has_tilde and not has_plus:
         return None
 
-    if has_esc:
+    # ISO-2022 is a 7-bit format.  Python's codecs copy every byte through
+    # after an escape they do not know, such as a terminal color code, so the
+    # decode gate alone would pass UTF-8 text that mentions a designation.
+    if has_esc and data.isascii():
         variant = _iso2022_variant(data)
         if variant is not None and decodes_without_error(data, variant[0]):
             return DetectionResult(
