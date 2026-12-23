@@ -13,7 +13,7 @@ identified them, or default to ``text/plain``.
    * - MIME Type
      - Detection Method
    * - ``application/epub+zip``
-     - ZIP entry (META-INF/container.xml)
+     - ZIP mimetype entry or META-INF/container.xml
    * - ``application/gzip``
      - Magic (1f 8b)
    * - ``application/java-archive``

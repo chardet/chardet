@@ -447,6 +447,25 @@ class TestZipSubtypeDetection:
         assert result is not None
         assert result.mime_type == "application/epub+zip"
 
+    def test_epub_via_mimetype(self) -> None:
+        """A chapter before container.xml can push it past the ZIP scan limit."""
+        data = (
+            _make_zip_local_entry(b"mimetype", b"application/epub+zip")
+            + _make_zip_local_entry(b"chapter.xhtml", b"<p>Text</p>" * 500)
+            + _make_zip_local_entry(b"META-INF/container.xml")
+        )
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/epub+zip"
+
+    def test_epub_mimetype_must_be_first(self) -> None:
+        data = _make_zip_local_entry(b"notes.txt") + _make_zip_local_entry(
+            b"mimetype", b"application/epub+zip"
+        )
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
+
     def test_epub_via_container_xml(self) -> None:
         """EPUB detected by META-INF/container.xml even without mimetype entry."""
         data = _make_zip_local_entry(b"META-INF/container.xml")

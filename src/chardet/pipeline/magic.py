@@ -209,7 +209,7 @@ def _classify_zip(data: bytes) -> str:
     Scans for local file header signatures within the first
     ``_ZIP_SCAN_LIMIT`` bytes.  For each entry, checks the filename
     against known prefixes/suffixes, and for ``mimetype`` entries reads
-    the uncompressed content to detect OpenDocument formats.
+    the uncompressed content to detect EPUB and OpenDocument formats.
 
     **Limitation:** when an entry has the data-descriptor flag (bit 3)
     set, the compressed size in the header is 0 and we cannot skip past
@@ -241,7 +241,7 @@ def _classify_zip(data: bytes) -> str:
         for suffix, mime in _ZIP_FILENAME_SUFFIXES:
             if suffix in name:
                 return mime
-        # OpenDocument: "mimetype" entry with uncompressed content
+        # EPUB and OpenDocument store an uncompressed "mimetype" entry.
         if name == b"mimetype":
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
@@ -249,6 +249,10 @@ def _classify_zip(data: bytes) -> str:
                 content_len = int.from_bytes(scan[idx + 22 : idx + 26], "little")
                 if len(scan) >= content_start + content_len:
                     content = scan[content_start : content_start + content_len]
+                    # EPUB puts this entry first. Its container.xml may be
+                    # beyond the scan limit if a large chapter precedes it.
+                    if idx == 0 and content == b"application/epub+zip":
+                        return "application/epub+zip"
                     if content in _OPENDOCUMENT_MIMES:
                         return content.decode("ascii")
         # Advance past this entry's extra field and content to avoid
