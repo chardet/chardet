@@ -481,9 +481,11 @@ Unreleased
   ``scripts/compare_detectors.py`` timed several detectors at once,
   which slowed each by about 13%, and reused cached results for the
   others while chardet was timed alone.  Timed one at a time, chardet
-  is 1.5x faster than charset-normalizer in aggregate, not 1.7x, and
-  cchardet is about 10% faster than chardet in aggregate, not level
-  with it.  The script now times one detector at a time.  Accuracy
+  is 1.5x faster than charset-normalizer 3.5.2 in aggregate, not 1.7x,
+  and cchardet is about 9% faster than chardet in aggregate, not level
+  with it.  charset-normalizer 3.5.3 has since caught up, so chardet and
+  charset-normalizer are now about the same speed overall.  The script
+  now times one detector at a time.  Accuracy
   numbers were not affected.
   (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude)
 

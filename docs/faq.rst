@@ -70,16 +70,16 @@ Cython.
 
 The measured differences:
 
-- **Accuracy:** chardet achieves 99.7% vs charset-normalizer's 85.7% on
-  the same test suite --- 89.8% for charset-normalizer once the
+- **Accuracy:** chardet achieves 99.7% vs charset-normalizer's 85.8% on
+  the same test suite --- 89.9% for charset-normalizer once the
   BOM-less utf-7 files it documents as out of scope are set aside (see
   :doc:`performance`).
-- **Speed:** chardet leads at every percentile we publish --- 1.5x in
-  aggregate (4,160 vs 2,761 files/s), 1.9x at the median (0.13 vs
-  0.25ms), 1.7x at p90, 1.8x at p95, and 1.2x at p99 (1.72 vs 2.11ms),
-  with a worst case 4.1x lower (7.1 vs 29.5ms). charset-normalizer
-  still has the better tail on legacy CJK, where their p99 is 1.41ms
-  against our 3.87ms. See :doc:`performance`.
+- **Speed:** the two are level in aggregate (4,183 vs 4,256 files/s for
+  charset-normalizer 3.5.3). chardet has the lower median (0.13 vs
+  0.16ms) and p95 (0.65 vs 0.73ms), and a worst case 4.1x lower (7.1 vs
+  29.3ms). charset-normalizer has the lower p99 (1.25 vs 1.65ms), most
+  of all on legacy CJK, where it is 1.46ms against our 3.78ms. chardet
+  was 1.5x faster than charset-normalizer 3.5.2. See :doc:`performance`.
 - **Accuracy convention:** our 99.7% credits supersets (Windows-1252 for
   ISO-8859-1); scored on exact matches only it is 88.2% against
   charset-normalizer's 78.4%. Both columns are published, but we
@@ -93,11 +93,11 @@ The measured differences:
   of charset-normalizer. See :doc:`performance`.
 - **Memory:** chardet uses 2.5x less peak memory (28.6 vs 71.0 MiB) and
   1.6x less RSS. Per ``detect()`` call the ordering reverses ---
-  charset-normalizer allocates 58 KiB at the median against chardet's
-  545 KiB, but its p99 grows 14x to 784 KiB while chardet's rises to
+  charset-normalizer allocates 57 KiB at the median against chardet's
+  545 KiB, but its p99 grows 14x to 788 KiB while chardet's rises to
   917 KiB. See :doc:`performance` for the full distribution.
 - **Language detection:** chardet detects language with 93.1% accuracy vs
-  charset-normalizer's 54.7%.
+  charset-normalizer's 54.8%.
 - **Binary files and MIME types:** both detectors decline binary input
   (``encoding=None``), but chardet also identifies *what* the file is:
   every result carries a ``mime_type``, matched against 40+ magic-number
@@ -113,12 +113,12 @@ How is chardet different from cchardet?
 Mozilla's uchardet C/C++ library. Key differences:
 
 - **Accuracy:** chardet achieves 99.7% vs cchardet's 59.8%.
-- **Speed:** cchardet is about 10% faster in aggregate (0.69s for
+- **Speed:** cchardet is about 9% faster in aggregate (0.69s for
   cchardet 3.2.0 vs 0.75s for chardet across 3,137 files) and has the
-  lower median (0.04 vs 0.13ms); chardet has the better tail (p99 1.72
-  vs 1.88ms) and a worst case 3.1x lower (7.1 vs 22.3ms).
+  lower median (0.04 vs 0.13ms); chardet has the better tail (p99 1.65
+  vs 1.87ms) and a worst case 3.2x lower (7.1 vs 22.5ms).
 - **Memory:** chardet's peak footprint is 2.3x smaller (28.6 vs
-  64.5 MiB traced) with lower RSS (162 vs 186 MiB).
+  64.5 MiB traced) with lower RSS (160 vs 187 MiB).
 - **Encoding breadth:** chardet supports 49 more encodings than cchardet,
   including EBCDIC, Mac, Baltic, and BOM-less UTF-16/32.
 - **Binary files:** chardet declines binary input with a ``mime_type``
