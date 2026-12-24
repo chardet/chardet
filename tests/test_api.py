@@ -727,6 +727,18 @@ def test_detect_empty_include_raises():
         chardet.detect(b"Hello", include_encodings=[])
 
 
+@pytest.mark.parametrize("option", ["include_encodings", "exclude_encodings"])
+@pytest.mark.parametrize("bad", ["utf-8", b"utf-8", bytearray(b"utf-8")])
+def test_bare_name_filter_raises_value_error(option: str, bad: str | bytes | bytearray):
+    """A single name is not a filter.
+
+    It must not be walked character by character and rejected as an
+    unknown encoding named 'u' (or 117).
+    """
+    with pytest.raises(ValueError, match="not a single name"):
+        chardet.detect(b"Hello", **{option: bad})
+
+
 def test_get_candidates_include_only():
     result = get_candidates(
         EncodingEra.ALL,
