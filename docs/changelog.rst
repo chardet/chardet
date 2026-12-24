@@ -112,6 +112,12 @@ Unreleased
   identical.  Compiled wheels and PyPy take the same path as before.
   (`Dickson Wu <https://github.com/DicksonWu654>`_,
   `#429 <https://github.com/chardet/chardet/pull/429>`_)
+- Pure-Python installs under CPython now count the byte pairs of longer
+  inputs in C instead of a Python loop.  ``detect()`` was 11% to 28%
+  faster across the six inputs timed in the PR.  No result changed.
+  Compiled wheels and PyPy take the same path as before.
+  (`Gal Be <https://github.com/g4lb>`_,
+  `#461 <https://github.com/chardet/chardet/pull/461>`_)
 - The UTF-16/32 stage now returns right away for input with no null
   byte, which is most input, and on pure-Python installs it counts
   nulls with slices instead of a loop.  Pure Python is about 1.35x
@@ -176,7 +182,8 @@ Unreleased
   duplicates, just like an explicitly empty value. This prevents
   ``<meta charset charset=shift_jis>`` from adopting the later charset,
   and also applies to ``http-equiv``, ``content``, and ``name``.
-  (`Nash Aschenbath <https://github.com/Aschenbath>`_ via Codex,
+  (`Nash Aschenbath <https://github.com/Aschenbath>`_ via Codex; reported by
+  `Rajatendu Dey <https://github.com/Rajatendu1>`_,
   `#449 <https://github.com/chardet/chardet/issues/449>`_,
   `#450 <https://github.com/chardet/chardet/pull/450>`_)
 
@@ -392,7 +399,9 @@ Unreleased
   ``exclude_encodings``.  Only the hyphenated spellings used to, so a
   ``coding: euc_jp`` cookie was ignored and the filters raised
   ``ValueError``.
-  (`Mark Colley <https://github.com/M-Colley>`_,
+  (`Mark Colley <https://github.com/M-Colley>`_; first reported by
+  `T Mohan Aditya <https://github.com/adityajai119>`_,
+  `#465 <https://github.com/chardet/chardet/pull/465>`_,
   `#486 <https://github.com/chardet/chardet/issues/486>`_,
   `#487 <https://github.com/chardet/chardet/pull/487>`_)
 - EPUB books whose ``META-INF/container.xml`` comes late in the archive
@@ -458,7 +467,8 @@ Unreleased
 - ``chardetect`` no longer stops with a traceback when a filename cannot
   be printed in the terminal's encoding.  The characters it cannot print
   are escaped, and the rest of the files are still reported.
-  (`JulioIglesia15 <https://github.com/JulioIglesia15>`_,
+  (`JulioIglesia15 <https://github.com/JulioIglesia15>`_; reported by
+  `milahu <https://github.com/milahu>`_,
   `#278 <https://github.com/chardet/chardet/issues/278>`_,
   `#481 <https://github.com/chardet/chardet/pull/481>`_)
 - ``chardetect`` reports an error instead of a traceback when stdin is
@@ -707,7 +717,9 @@ Unreleased
   registry flag that marks CJK byte structure for the structural stage,
   which is off for the Unicode encodings on purpose.  The generator now
   asks each codec whether any character takes more than one byte.
-  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude)
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude;
+  reported by `Martin Leduc <https://github.com/DecimalTurn>`_,
+  `#406 <https://github.com/chardet/chardet/issues/406>`_)
 
 **Build:**
 
