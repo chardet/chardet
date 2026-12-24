@@ -565,13 +565,12 @@ def test_utf7_b64_decode_is_linear_in_run_length() -> None:
     15, so the bound sits between them with a 2x margin for noise.
 
     Timing the two run lengths separately and taking each one's best of
-    three still let a single ratio through: on a fast runner the short
-    run is only a few timer ticks, so one transient speed-up inflates the
-    ratio even though both decodes are linear.  Measuring the two lengths
-    back to back and keeping the smallest of several paired ratios
-    compares the same best-case conditions on both sides.  A quadratic
-    decode stays above 15x on every pair, so the bound still catches a
-    relapse.
+    three still let a single ratio through: the short measurement is small
+    enough that one transient speed-up inflates the ratio even though both
+    decodes are linear.  Measuring the two lengths back to back and keeping
+    the smallest of several paired ratios compares the same best-case
+    conditions on both sides.  A quadratic decode measured 12x or more on
+    every pair here, so the bound still catches a relapse.
 
     The run timed here is Russian text, which every check accepts, so the
     whole decode runs.  ``+A+A...`` itself now stops at its second
