@@ -1,7 +1,6 @@
 # tests/test_cli.py
 from __future__ import annotations
 
-import errno
 import io
 import os
 import subprocess
@@ -646,19 +645,34 @@ def test_cli_superset_and_raw_names_on_stdin(
     assert out.startswith("stdin: cp1254 with confidence ")
 
 
+@pytest.mark.parametrize("line_buffering", [False, True])
 def test_cli_broken_pipe_exits_without_traceback(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, line_buffering: bool
 ):
-    """A reader closing the pipe (``| head``) is not an error traceback."""
+    """A reader closing the pipe (``| head``) is not an error traceback.
+
+    The pipe breaks on the first line when stdout is line buffered, and
+    otherwise not until the final flush.
+    """
     f = tmp_path / "test.txt"
     f.write_bytes(b"Hello world")
-
-    def raise_broken_pipe(*args: object, **kwargs: object) -> None:
-        raise BrokenPipeError(errno.EPIPE, os.strerror(errno.EPIPE))
-
-    monkeypatch.setattr("builtins.print", raise_broken_pipe)
-    # Keep the /dev/null redirect away from pytest's captured stdout.
-    monkeypatch.setattr(os, "dup2", lambda _src, _dst: None)
-    with pytest.raises(SystemExit) as excinfo:
-        main([str(f)])
+    read_fd, write_fd = os.pipe()
+    os.close(read_fd)
+    # Closing stdout flushes it again, as the interpreter does at exit, so
+    # this also fails if the broken pipe is still behind it.
+    with os.fdopen(write_fd, "w") as stdout:
+        stdout.reconfigure(line_buffering=line_buffering)
+        monkeypatch.setattr(sys, "stdout", stdout)
+        with pytest.raises(SystemExit) as excinfo:
+            main([str(f)])
     assert excinfo.value.code == 1
+
+
+def test_cli_closed_stdout_is_not_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """``chardetect file >&-`` leaves ``sys.stdout`` as ``None``."""
+    f = tmp_path / "test.txt"
+    f.write_bytes(b"Hello world")
+    monkeypatch.setattr(sys, "stdout", None)
+    main([str(f)])
