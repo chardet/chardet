@@ -6,6 +6,7 @@ import argparse
 import errno
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import chardet
@@ -216,6 +217,26 @@ def main(argv: list[str] | None = None) -> None:
         )
 
     filepaths = args.files or ["-"]
+    try:
+        _run(filepaths, detect_bytes, args)
+    except BrokenPipeError:
+        # The reader closed the pipe (``chardetect *.txt | head``): that
+        # is normal use of a filter, not an error worth a traceback.
+        # Point stdout at /dev/null so the interpreter's shutdown flush
+        # does not report the broken pipe a second time.
+        try:
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+        except (AttributeError, OSError, ValueError):
+            pass
+        sys.exit(1)
+
+
+def _run(
+    filepaths: list[str],
+    detect_bytes: Callable[[bytes], DetectionDict],
+    args: argparse.Namespace,
+) -> None:
     errors = 0
     for filepath in filepaths:
         label = "stdin" if filepath == "-" else filepath

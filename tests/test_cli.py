@@ -1,6 +1,7 @@
 # tests/test_cli.py
 from __future__ import annotations
 
+import errno
 import io
 import os
 import subprocess
@@ -643,3 +644,21 @@ def test_cli_superset_and_raw_names_on_stdin(
     main(["--prefer-superset", "--no-compat-names"])
     out = capsys.readouterr().out
     assert out.startswith("stdin: cp1254 with confidence ")
+
+
+def test_cli_broken_pipe_exits_without_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A reader closing the pipe (``| head``) is not an error traceback."""
+    f = tmp_path / "test.txt"
+    f.write_bytes(b"Hello world")
+
+    def raise_broken_pipe(*args: object, **kwargs: object) -> None:
+        raise BrokenPipeError(errno.EPIPE, os.strerror(errno.EPIPE))
+
+    monkeypatch.setattr("builtins.print", raise_broken_pipe)
+    # Keep the /dev/null redirect away from pytest's captured stdout.
+    monkeypatch.setattr(os, "dup2", lambda _src, _dst: None)
+    with pytest.raises(SystemExit) as excinfo:
+        main([str(f)])
+    assert excinfo.value.code == 1
