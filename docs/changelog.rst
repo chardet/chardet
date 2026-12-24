@@ -8,8 +8,8 @@ Changelog
    Dan directed the design, reviewed all output, and takes responsibility for
    the result. Unmarked entries by Dan were written without AI assistance.
 
-Unreleased
-----------
+7.8.0 (2026-12-23)
+------------------
 
 **Features:**
 
