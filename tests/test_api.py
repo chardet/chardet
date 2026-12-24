@@ -733,10 +733,17 @@ def test_bare_name_filter_raises_value_error(option: str, bad: str | bytes | byt
     """A single name is not a filter.
 
     It must not be walked character by character and rejected as an
-    unknown encoding named 'u' (or 117).
+    unknown encoding named 'u' (or 117).  The suggested list holds a
+    string even for bytes, because a list of bytes is rejected too.
     """
-    with pytest.raises(ValueError, match="not a single name"):
+    with pytest.raises(ValueError, match=r"not a single name; pass \['utf-8'\]"):
         chardet.detect(b"Hello", **{option: bad})
+
+
+@pytest.mark.parametrize("empty", ["", b""])
+def test_empty_bare_name_filter_raises_as_empty(empty: str | bytes):
+    with pytest.raises(ValueError, match="must not be empty"):
+        chardet.detect(b"Hello", include_encodings=empty)
 
 
 def test_get_candidates_include_only():

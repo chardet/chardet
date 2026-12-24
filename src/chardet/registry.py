@@ -1122,17 +1122,16 @@ def normalize_encodings(
     """
     if encodings is None:
         return None
-    if isinstance(encodings, (str, bytes, bytearray)):
+    if isinstance(encodings, (str, bytes, bytearray)) and encodings:
         # A bare name is iterable, so left alone it is walked character by
         # character (or byte by byte) and rejected as an unknown encoding
-        # named 'u' (or 117) -- blaming a name the caller never passed.
-        # Name the actual mistake instead, as _validate_encoding does for a
-        # non-string entry.
+        # named 'u' (or 117), a name the caller never passed.
+        name = encodings if isinstance(encodings, str) else encodings.decode("latin-1")
         msg = (
             f"{param_name} must be an iterable of encoding names, "
-            f"not a single name; pass [{encodings!r}] to filter by one encoding"
+            f"not a single name; pass [{name!r}] to filter by one encoding"
         )
-        raise ValueError(msg)  # noqa: TRY004 -- ValueError, like every other bad filter
+        raise ValueError(msg)
     result = frozenset(_validate_encoding(name, param_name) for name in encodings)
     if not result:
         msg = f"{param_name} must not be empty; omit the argument or pass None to disable filtering"
