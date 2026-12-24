@@ -560,38 +560,31 @@ def test_utf7_b64_decode_is_linear_in_run_length() -> None:
     A wall-clock budget cannot tell the two apart on every runner: the
     linear decode of 128 KB takes 20ms on a laptop and over a second on
     the free-threaded macOS job, which failed a 1s budget on half of one
-    day's runs.  The ratio between two run lengths can.  Quadrupling the
-    run quadruples a linear decode and multiplies the old one by about
-    15, so the bound sits between them with a 2x margin for noise.
+    day's runs.  The ratio between two run lengths can.  A run 64 times
+    longer takes a linear decode 64 times as long, and took the old one
+    thousands of times as long.  The bound sits far from both, because one
+    machine measured a linear decode at six times its expected ratio (#490).
 
-    Timing the two run lengths separately and taking each one's best of
-    three still let a single ratio through: the short measurement is small
-    enough that one transient speed-up inflates the ratio even though both
-    decodes are linear.  Measuring the two lengths back to back and keeping
-    the smallest of several paired ratios compares the same best-case
-    conditions on both sides.  A quadratic decode measured 12x or more on
-    every pair here, so the bound still catches a relapse.
+    The two lengths are timed back to back, and one good pair in five is
+    enough: a busy machine can spoil a pair, but it cannot make a quadratic
+    decode look linear.
 
-    The run timed here is Russian text, which every check accepts, so the
-    whole decode runs.  ``+A+A...`` itself now stops at its second
+    The run timed here is Russian text, which every check accepts, so
+    the whole decode runs.  ``+A+A...`` itself now stops at its second
     code unit, which shares no script with the first.
     """
     russian = "Привет".encode("utf-7")[1:-1]
     assert len(russian) == 16
-    short_run = russian * 1024
-    quadrupled_run = russian * 4096
+    short_run = russian * 256
+    long_run = russian * 256 * 64
 
-    def ratio_once() -> float:
+    def seconds(run: bytes) -> float:
         start = time.perf_counter()
-        assert _is_valid_utf7_b64(short_run)
-        short = time.perf_counter() - start
-        start = time.perf_counter()
-        assert _is_valid_utf7_b64(quadrupled_run)
-        quadrupled = time.perf_counter() - start
-        return quadrupled / short
+        assert _is_valid_utf7_b64(run)
+        return time.perf_counter() - start
 
-    ratios = [ratio_once() for _ in range(5)]
-    assert min(ratios) < 8
+    seconds(short_run)  # the first call builds the script tables
+    assert any(seconds(long_run) < 500 * seconds(short_run) for _ in range(5))
 
 
 def test_utf7_base64_run_outrunning_the_bound_is_skipped() -> None:
