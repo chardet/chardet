@@ -562,27 +562,37 @@ def test_utf7_b64_decode_is_linear_in_run_length() -> None:
     the free-threaded macOS job, which failed a 1s budget on half of one
     day's runs.  The ratio between two run lengths can.  Quadrupling the
     run quadruples a linear decode and multiplies the old one by about
-    15, so the bound sits between them with a 2x margin for noise, and
-    the best of three runs keeps a busy runner from inflating one side.
+    15, so the bound sits between them with a 2x margin for noise.
 
-    The run timed here is Russian text, which every check accepts, so
-    the whole decode runs.  ``+A+A...`` itself now stops at its second
+    Timing the two run lengths separately and taking each one's best of
+    three still let a single ratio through: on a fast runner the short
+    run is only a few timer ticks, so one transient speed-up inflates the
+    ratio even though both decodes are linear.  Measuring the two lengths
+    back to back and keeping the smallest of several paired ratios
+    compares the same best-case conditions on both sides.  A quadratic
+    decode stays above 15x on every pair, so the bound still catches a
+    relapse.
+
+    The run timed here is Russian text, which every check accepts, so the
+    whole decode runs.  ``+A+A...`` itself now stops at its second
     code unit, which shares no script with the first.
     """
     russian = "Привет".encode("utf-7")[1:-1]
     assert len(russian) == 16
+    short_run = russian * 1024
+    quadrupled_run = russian * 4096
 
-    def best_of_three(run: bytes) -> float:
-        best = float("inf")
-        for _ in range(3):
-            start = time.perf_counter()
-            assert _is_valid_utf7_b64(run)
-            best = min(best, time.perf_counter() - start)
-        return best
+    def ratio_once() -> float:
+        start = time.perf_counter()
+        assert _is_valid_utf7_b64(short_run)
+        short = time.perf_counter() - start
+        start = time.perf_counter()
+        assert _is_valid_utf7_b64(quadrupled_run)
+        quadrupled = time.perf_counter() - start
+        return quadrupled / short
 
-    short = best_of_three(russian * 1024)
-    quadrupled = best_of_three(russian * 4096)
-    assert quadrupled / short < 8
+    ratios = [ratio_once() for _ in range(5)]
+    assert min(ratios) < 8
 
 
 def test_utf7_base64_run_outrunning_the_bound_is_skipped() -> None:
