@@ -223,9 +223,13 @@ def main(argv: list[str] | None = None) -> None:
         # written at exit, too late to catch a closed pipe, so flush it
         # here.  Unlike sys.stdout.flush(), print() accepts a closed stdout.
         print(end="", flush=True)
-    except BrokenPipeError:
+    except OSError as e:
         # The reader closed the pipe (``chardetect *.txt | head``): that
         # is normal use of a filter, not an error worth a traceback.
+        # Windows reports it as EINVAL.  Any other failed write, such as
+        # to a full disk, is a real error.
+        if e.errno not in (errno.EPIPE, errno.EINVAL):
+            raise
         # Point stdout at /dev/null so the interpreter's shutdown flush
         # does not report the broken pipe a second time.
         devnull = os.open(os.devnull, os.O_WRONLY)

@@ -1,6 +1,7 @@
 # tests/test_cli.py
 from __future__ import annotations
 
+import errno
 import io
 import os
 import subprocess
@@ -666,6 +667,22 @@ def test_cli_broken_pipe_exits_without_traceback(
         with pytest.raises(SystemExit) as excinfo:
             main([str(f)])
     assert excinfo.value.code == 1
+
+
+def test_cli_failed_write_is_not_hidden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Only a closed pipe is quiet: a full disk still raises."""
+
+    class FullDisk(io.StringIO):
+        def write(self, _text: str) -> int:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    f = tmp_path / "test.txt"
+    f.write_bytes(b"Hello world")
+    monkeypatch.setattr(sys, "stdout", FullDisk())
+    with pytest.raises(OSError, match=os.strerror(errno.ENOSPC)):
+        main([str(f)])
 
 
 def test_cli_closed_stdout_is_not_an_error(
