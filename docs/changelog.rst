@@ -8,6 +8,32 @@ Changelog
    Dan directed the design, reviewed all output, and takes responsibility for
    the result. Unmarked entries by Dan were written without AI assistance.
 
+Unreleased
+----------
+
+**Bug Fixes:**
+
+- ``chardetect`` no longer prints a ``BrokenPipeError`` when the program
+  reading its output stops early, as in ``chardetect *.txt | head``.  It
+  exits with status 1 instead.
+  (`RayT <https://github.com/Jelly-RayTian>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#492 <https://github.com/chardet/chardet/pull/492>`_)
+- Passing one name instead of a list, as in
+  ``include_encodings="utf-8"``, now raises a ``ValueError`` that says so
+  and shows the list to pass.  The old error complained about an unknown
+  encoding named ``'u'``.
+  (`RayT <https://github.com/Jelly-RayTian>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#491 <https://github.com/chardet/chardet/pull/491>`_)
+- The test that checks UTF-7 decoding stays linear has much more room for
+  timing noise.  It could fail on a correct build.
+  (`c990china <https://github.com/c990china>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude;
+  reported by `Marcel Telka <https://github.com/mtelka>`_,
+  `#490 <https://github.com/chardet/chardet/issues/490>`_,
+  `#493 <https://github.com/chardet/chardet/pull/493>`_)
+
 7.8.0 (2026-12-23)
 ------------------
 
