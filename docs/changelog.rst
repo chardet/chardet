@@ -26,6 +26,37 @@ Unreleased
   (`RayT <https://github.com/Jelly-RayTian>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#491 <https://github.com/chardet/chardet/pull/491>`_)
+- ASCII text with form feeds or vertical tabs is ``ascii`` again.  A plain
+  text RFC, with a form feed at each page break, came back as
+  ``Windows-1252`` at very low confidence.
+  (`Kaushik <https://github.com/cosmoh8sgrass>`_,
+  `#496 <https://github.com/chardet/chardet/pull/496>`_)
+- A TAR archive or PDF that holds ISO-2022, HZ-GB-2312, or UTF-7 text is
+  now reported as ``application/x-tar`` or ``application/pdf``.  It used
+  to come back as the text inside it.
+  (`Esteve Castells <https://github.com/estevecastells>`_,
+  `#497 <https://github.com/chardet/chardet/pull/497>`_)
+- Matroska files (``.mkv`` and ``.mka``) are now ``video/x-matroska``
+  instead of ``video/webm``.
+  (`Mark Colley <https://github.com/M-Colley>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#494 <https://github.com/chardet/chardet/pull/494>`_)
+- Ogg files with a Theora stream are now ``video/ogg`` instead of
+  ``audio/ogg``.
+  (`Mark Colley <https://github.com/M-Colley>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#495 <https://github.com/chardet/chardet/pull/495>`_)
+- The first few bytes of an MP4, MOV, HEIC, or AVIF file are now enough
+  to recognize it.  When the input ended inside the ``ftyp`` box, it could
+  come back as UTF-16 text.
+  (`baimo <https://github.com/baimocn>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#498 <https://github.com/chardet/chardet/pull/498>`_)
+- A ``<!--`` inside a quoted attribute value, such as a page description,
+  no longer hides the page's real charset declaration.
+  (`Samina <https://github.com/Samin061>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#453 <https://github.com/chardet/chardet/pull/453>`_)
 - The test that checks UTF-7 decoding stays linear has much more room for
   timing noise.  It could fail on a correct build.
   (`c990china <https://github.com/c990china>`_;

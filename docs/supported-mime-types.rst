@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **64 MIME types** across binary and text
+chardet identifies **65 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -132,6 +132,8 @@ identified them, or default to ``text/plain``.
      - Markup charset (XML declaration)
    * - ``video/mp4``
      - ftyp brand (isom)
+   * - ``video/ogg``
+     - Ogg stream header (Theora)
    * - ``video/quicktime``
      - ftyp brand (qt)
    * - ``video/webm``
