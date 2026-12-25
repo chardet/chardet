@@ -234,6 +234,48 @@ def test_detect_magic_ftyp_ascii_prefix_rejected() -> None:
 
 
 @pytest.mark.parametrize(
+    ("brand", "expected_mime"),
+    [
+        (b"isom", "video/mp4"),
+        (b"avif", "image/avif"),
+        (b"heic", "image/heic"),
+        (b"M4A ", "audio/mp4"),
+        (b"qt  ", "video/quicktime"),
+    ],
+)
+def test_detect_magic_ftyp_truncated_prefix(brand: bytes, expected_mime: str) -> None:
+    """A prefix cut off inside the ftyp box still names the format.
+
+    Sniffing callers hand over the first bytes of a file, and a small
+    ``max_bytes`` cuts the window the same way.  The major brand at
+    bytes 8-11 is all the classification reads, so a 24-byte ftyp box
+    whose compatible brands fall past the window must not lose the
+    answer -- the 12-byte MP4 prefix otherwise reads as UTF-16-LE text.
+    """
+    data = b"\x00\x00\x00\x18ftyp" + brand
+    result = detect_magic(data)
+    assert result is not None
+    assert result.mime_type == expected_mime
+    assert chardet.detect(data)["mime_type"] == expected_mime
+    assert chardet.detect(data + b"\x00" * 100, max_bytes=12)["mime_type"] == (
+        expected_mime
+    )
+
+
+@pytest.mark.parametrize("box_size", [0, 1, 8, 12, 18])
+def test_detect_magic_ftyp_implausible_box_size_rejected(box_size: int) -> None:
+    """An ftyp box holds a major brand and a minor version: 16 bytes.
+
+    Compatible brands follow in fours, so a size under 16 or not a
+    multiple of four is not an ftyp box, whatever the brand bytes say.
+    Sizes 0 and 1 are the ISO-BMFF largesize/to-end-of-file markers,
+    which a file-type box never uses.
+    """
+    data = box_size.to_bytes(4, "big") + b"ftypisom" + b"\x00" * 16
+    assert detect_magic(data) is None
+
+
+@pytest.mark.parametrize(
     "data",
     [
         b"BM",
