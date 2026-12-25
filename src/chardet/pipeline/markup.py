@@ -201,7 +201,15 @@ class Declaration(NamedTuple):
 
 
 def _ascii_label(raw: bytes) -> str | None:
-    """Return *raw* as a stripped ASCII string, or ``None`` if it is not ASCII."""
+    """Return *raw* as a stripped ASCII string, or ``None`` if it is not a label.
+
+    A label holding ``<`` is not one: no charset name contains it, and the
+    comment scan leaves a ``<!--`` inside a quoted value alone, so
+    ``charset="koi8-r<!--"`` would otherwise reach the codec lookup, which
+    drops the trailing punctuation and answers KOI8-R.
+    """
+    if b"<" in raw:
+        return None
     try:
         return raw.decode("ascii").strip()
     except UnicodeDecodeError:
@@ -309,6 +317,18 @@ def _css_declaration(data: bytes) -> Declaration | None:
 
 _COMMENT_SEPARATOR = b"\xff"
 
+# A whole comment, or a whole tag with its quoted attribute values read as
+# the WHATWG prescan reads them (the rule of ``_TAG_RE``).  Replacing every
+# match by its tag group, or by the separator when the match is a comment,
+# leaves each tag as it was and strips each comment, so a ``<!--`` inside a
+# quoted value is value text, as it is to the prescan, and cannot hide the
+# declarations after it.
+_COMMENT_OR_TAG_RE = re.compile(
+    rb"""<!(?=--)(?s:.*?)(?:-->|\Z)"""
+    rb"""|(</?[a-z](?:[^<>=]+|=\s*(?:"[^"]*"|'[^']*')?)*)""",
+    re.IGNORECASE,
+)
+
 
 def _strip_comments(head: bytes) -> bytes:
     """Return *head* with each ``<!-- -->`` comment replaced by one byte.
@@ -318,28 +338,24 @@ def _strip_comments(head: bytes) -> bytes:
     that open a comment may also close it (``<!-->`` is a whole comment),
     and a comment that never closes runs to the end of the head.
 
+    Also as in the prescan, a ``<!--`` inside a tag's quoted attribute
+    value does not open a comment.  Such values are often user input (alt
+    text, a description), and a comment opened there would run on past the
+    value and hide the page's real declaration.
+
     The byte left in a comment's place, :data:`_COMMENT_SEPARATOR`, keeps
     the text on either side apart: ``<me<!-- -->ta`` is not a meta tag and
-    ``cp<!-- -->1251`` is not a label.  It is not ASCII, so it cannot
+    ``charset=cp<!-- -->1251`` is not a label.  It is not ASCII, so it cannot
     complete a tag or attribute name, and a label that holds it fails the
     ASCII check before any codec lookup could fold it into ``_``.  It is
     not ``<`` or ``>`` either, so a tag with a comment inside it still
     matches and keeps its declaration.
     """
-    start = head.find(b"<!--")
-    if start < 0:
+    if b"<!--" not in head:
         return head
-    parts: list[bytes] = []
-    pos = 0
-    while start >= 0:
-        parts.append(head[pos:start])
-        end = head.find(b"-->", start + 2)
-        if end < 0:
-            return _COMMENT_SEPARATOR.join(parts)
-        pos = end + 3
-        start = head.find(b"<!--", pos)
-    parts.append(head[pos:])
-    return _COMMENT_SEPARATOR.join(parts)
+    return _COMMENT_OR_TAG_RE.sub(
+        lambda match: match.group(1) or _COMMENT_SEPARATOR, head
+    )
 
 
 def _markup_encoding(raw_name: str) -> str | None:

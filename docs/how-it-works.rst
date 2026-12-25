@@ -16,8 +16,8 @@ order:
    ``utf-7`` with confidence 1.0, but only when the rest of the examined
    window decodes under that encoding; a mark on bytes that do not
    decode is passed over. The UTF-7 signature (``+/v8-``) is ASCII
-   bytes, so it yields to a charset declaration like the answers in
-   step 3.
+   bytes, so it yields to a file signature or a charset declaration like
+   the answers in step 3.
 
 2. **UTF-16/32 Patterns** — Detects BOM-less UTF-16 and UTF-32 by
    analyzing null-byte patterns. Interleaved null bytes strongly indicate
@@ -34,8 +34,11 @@ order:
 3. **Escape Sequences** — Identifies escape-based encodings like
    ISO-2022-JP, ISO-2022-KR, HZ-GB-2312, and UTF-7 by matching their
    characteristic escape byte sequences, then decoding the whole window
-   to confirm. Escape sequences are ASCII bytes that a page in any
-   charset can hold, so when the page has a charset declaration (step 6)
+   to confirm. Escape sequences are ASCII bytes that a binary container
+   (such as a TAR archive or ASCII PDF) or a page in any charset can
+   hold, so a file signature from step 4 beats the answer (except for
+   short printable prefixes whose only control bytes are ISO-2022 shifts
+   and escapes), and when the page has a charset declaration (step 6)
    that decodes it, the declaration wins, as it does in a browser. The
    one exception is an ISO-2022 answer on a page that declares an
    ISO-2022 name, where the escape sequences pick the variant.
@@ -89,7 +92,8 @@ order:
    source, where line 2 counts only when line 1 is blank or a comment.
    Markup declarations are read the way the WHATWG prescan reads them:
    comments are skipped, a ``<meta`` inside a tag's quoted attribute
-   value (another meta's included) is not a tag, a UTF-16 label found in ASCII
+   value (another meta's included) is not a tag and a ``<!--`` there
+   does not open a comment, a UTF-16 label found in ASCII
    bytes is read as UTF-8 (a UTF-16 or UTF-32 PEP 263 cookie is ignored,
    since Python cannot read the file under it), and ``x-user-defined`` means
    Windows-1252. An XML declaration counts only at the start of the
@@ -107,9 +111,10 @@ order:
    not override data that is valid multi-byte UTF-8, which is reported
    as UTF-8 with the markup MIME type.
 
-7. **ASCII Check** — If every byte is printable ASCII, tab, newline, or
-   carriage return, returns ``ascii`` at confidence 1.0. Sparse null
-   separators, up to 5% of the data, are tolerated at 0.99.
+7. **ASCII Check** — If every byte is printable ASCII, tab, newline,
+   vertical tab, form feed, or carriage return, returns ``ascii`` at
+   confidence 1.0. Sparse null separators, up to 5% of the data, are
+   tolerated at 0.99.
 
 8. **UTF-8 Validation** — Tests whether the data is valid UTF-8 by
    checking multi-byte sequence structure. UTF-8 has very distinctive

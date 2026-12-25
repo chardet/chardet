@@ -121,6 +121,15 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.mime_type == expected_mime
 
 
+def test_detect_magic_matroska_doctype() -> None:
+    # The EBML header ``ffmpeg -f matroska`` writes.
+    data = (
+        b"\x1a\x45\xdf\xa3\xa3\x42\x86\x81\x01\x42\xf7\x81\x01\x42\xf2\x81\x04"
+        b"\x42\xf3\x81\x08\x42\x82\x88matroska\x42\x87\x81\x04\x42\x85\x81\x02"
+    )
+    assert chardet.detect(data)["mime_type"] == "video/x-matroska"
+
+
 def test_detect_magic_no_match() -> None:
     result = detect_magic(b"Hello, world! This is plain text.")
     assert result is None
@@ -251,6 +260,42 @@ def test_detect_magic_ftyp_ascii_prefix_rejected() -> None:
     # "abcd" = 0x61626364 = ~1.6 billion, far exceeding the 16-byte input
     result = detect_magic(b"abcdftypisom" + b"\x00" * 4)
     assert result is None
+
+
+@pytest.mark.parametrize(
+    ("brand", "expected_mime"),
+    [
+        (b"isom", "video/mp4"),
+        (b"avif", "image/avif"),
+        (b"heic", "image/heic"),
+        (b"M4A ", "audio/mp4"),
+        (b"qt  ", "video/quicktime"),
+    ],
+)
+def test_detect_magic_ftyp_truncated_prefix(brand: bytes, expected_mime: str) -> None:
+    """A prefix cut off inside the ftyp box still names the format.
+
+    Sniffing callers hand over the first bytes of a file, and a small
+    ``max_bytes`` cuts the window the same way.  The major brand at
+    bytes 8-11 is all the classification reads, so a 24-byte ftyp box
+    whose compatible brands fall past the window must not lose the
+    answer -- the 12-byte MP4 prefix otherwise reads as UTF-16-LE text.
+    """
+    data = b"\x00\x00\x00\x18ftyp" + brand
+    result = detect_magic(data)
+    assert result is not None
+    assert result.mime_type == expected_mime
+    assert chardet.detect(data)["mime_type"] == expected_mime
+    assert chardet.detect(data + b"\x00" * 100, max_bytes=12)["mime_type"] == (
+        expected_mime
+    )
+
+
+@pytest.mark.parametrize("box_size", [0, 1, 7, 1025])
+def test_detect_magic_ftyp_implausible_box_size_rejected(box_size: int) -> None:
+    """A size under 8, or far past both the window and any real box."""
+    data = box_size.to_bytes(4, "big") + b"ftypisom" + b"\x00" * 16
+    assert detect_magic(data) is None
 
 
 @pytest.mark.parametrize(
