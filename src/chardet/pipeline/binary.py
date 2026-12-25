@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from chardet._utils import DEFAULT_MAX_BYTES, count_deleted
+from chardet.pipeline.ascii import ansi_sequence_spans
 
 # Threshold: if more than this fraction of bytes are binary indicators, it's binary
 _BINARY_THRESHOLD = 0.01
@@ -52,6 +53,22 @@ def is_binary(data: bytes, max_bytes: int = DEFAULT_MAX_BYTES) -> bool:
     binary_count = count_deleted(data, _BINARY_DELETE)
     if binary_count / len(data) <= _BINARY_THRESHOLD:
         return False
+
+    # Above the threshold — but colored terminal output in a legacy
+    # encoding carries an ESC per color change, and the BEL that ends an
+    # OSC hyperlink, without being binary.  Indicator bytes inside a
+    # well-formed ANSI sequence do not count; a stray ESC earns no such
+    # exemption, and other control bytes still count in full.
+    if 0x1B in data:
+        spans = ansi_sequence_spans(data)
+        if spans is not None:
+            binary_count -= sum(
+                byte in _BINARY_DELETE
+                for start, end in spans
+                for byte in data[start:end]
+            )
+            if binary_count / len(data) <= _BINARY_THRESHOLD:
+                return False
 
     # Above the threshold — but EBCDIC text uses 0x05 (HT) and 0x15 (NL) as
     # whitespace, which are binary indicators in ASCII-compatible data.  If

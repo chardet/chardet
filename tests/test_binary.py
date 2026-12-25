@@ -105,3 +105,23 @@ def test_ebcdic_text_shape_is_not_binary():
     """High-byte data with EBCDIC spaces and newlines is EBCDIC text."""
     data = b"\x81" * 90 + b"\x40" * 8 + b"\x15" * 2
     assert is_binary(data) is False
+
+
+def test_ansi_colored_legacy_text_is_not_binary():
+    """ESC bytes inside ANSI sequences do not make legacy text binary."""
+    data = "\x1b[32mcafé résumé naïve señor\x1b[0m plain words here ok\n".encode(
+        "cp1252"
+    )
+    assert is_binary(data) is False
+
+
+def test_ansi_sequences_do_not_excuse_other_controls():
+    """Control bytes outside ANSI sequences still indicate binary."""
+    data = b"\x1b[31mred\x1b[0m " + b"\x01\x02\x03" * 10 + b" plain text\n"
+    assert is_binary(data) is True
+
+
+def test_stray_esc_is_not_excused():
+    """An ESC that starts no sequence counts as a binary indicator."""
+    data = b"hello\x1b\x01world " * 10
+    assert is_binary(data) is True
