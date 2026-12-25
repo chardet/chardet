@@ -89,6 +89,11 @@ _TEXT_PLAUSIBLE_PREFIXES: frozenset[bytes] = frozenset(
 # counts vertical tab and form feed as text), which is why the gate reads
 # only the start of the window.
 _NON_TEXT_ASCII: bytes = bytes(range(0x80)).translate(None, ASCII_TEXT_BYTES)
+# Same bytes minus the ISO-2022 shift and escape controls (SO, SI, ESC).
+# Escape-encoded text starting with a short printable prefix like "ID3" or
+# "MZ" carries those bytes legitimately, while real binary files in those
+# formats put nulls or other controls in their headers.
+_NON_ESCAPE_BINARY_ASCII: bytes = _NON_TEXT_ASCII.translate(None, b"\x0e\x0f\x1b")
 # How much of the window the gate reads.  In 1,383 real files with these
 # signatures the first such byte is within the first 5 bytes, and bzip2
 # always has one within the first 15 (the high bits of the first block's
@@ -108,6 +113,12 @@ _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\x00\x00\x01\x00",  # U+0100, the Latvian capital A, in UTF-32-BE
     b"\x00\x01\x00\x00",  # the same letter in UTF-32-LE
 )
+
+# Matroska and WebM share the EBML signature; the DocType element of the EBML
+# header (RFC 8794) tells them apart.  42 82 is its ID and 88 its length.
+_EBML_SIGNATURE = b"\x1a\x45\xdf\xa3"
+_MATROSKA_DOCTYPE = b"\x42\x82\x88matroska"
+_EBML_HEADER_SCAN = 64
 
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
@@ -202,6 +213,10 @@ _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
 # MP4/MOV/HEIC ftyp box — "ftyp" at offset 4
 _FTYP_MARKER = b"ftyp"
 _FTYP_OFFSET = 4
+# Real ftyp boxes run to a few dozen bytes.  The cap leaves room for a
+# window cut off inside the box, and is still far below the size that ASCII
+# text in bytes 0-3 would claim.
+_FTYP_MAX_TRUNCATED_BOX_SIZE = 1024
 # Brand → MIME type for image ftyp brands
 _FTYP_AVIF_BRANDS: frozenset[bytes] = frozenset({b"avif", b"avis"})
 _FTYP_HEIC_BRANDS: frozenset[bytes] = frozenset({b"heic", b"heix"})
@@ -336,13 +351,8 @@ def _signature_may_be_file_name(data: bytes) -> bool:
     return False
 
 
-def detect_magic(data: bytes) -> DetectionResult | None:
-    """Check *data* for known binary file magic numbers.
-
-    :param data: The raw byte data to examine.
-    :returns: A :class:`DetectionResult` with ``encoding=None`` and the
-        identified MIME type, or ``None`` if no magic number matches.
-    """
+def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
+    """Check *data* for known binary file magic numbers."""
     if not data:
         return None
 
@@ -352,13 +362,14 @@ def detect_magic(data: bytes) -> DetectionResult | None:
         return _make_result("application/x-tar")
 
     # Check ftyp box (MP4/MOV/HEIC/AVIF) — "ftyp" at offset 4.
-    # Bytes 0-3 are the box size (big-endian uint32).  Valid ftyp boxes
-    # have size >= 8 and <= file length.  The upper bound check prevents
-    # false positives on text (ASCII bytes 0-3 produce huge box sizes
-    # like 0x54686520 for "The ").
+    # Bytes 0-3 are the box size (big-endian uint32), at least 8.  The upper
+    # bound check prevents false positives on text (ASCII bytes 0-3 produce
+    # huge box sizes like 0x54686520 for "The ").  The box need not fit in
+    # the window: a file prefix or a small max_bytes can cut it off after
+    # the brand at bytes 8-11, which is all the classification reads.
     if len(data) >= 12 and data[_FTYP_OFFSET : _FTYP_OFFSET + 4] == _FTYP_MARKER:
         box_size = int.from_bytes(data[:4], "big")
-        if 8 <= box_size <= len(data):
+        if 8 <= box_size <= max(len(data), _FTYP_MAX_TRUNCATED_BOX_SIZE):
             brand = data[8:12]
             if brand in _FTYP_AVIF_BRANDS:
                 return _make_result("image/avif")
@@ -371,6 +382,13 @@ def detect_magic(data: bytes) -> DetectionResult | None:
             if brand in _FTYP_QUICKTIME_BRANDS:
                 return _make_result("video/quicktime")
             return _make_result("video/mp4")
+
+    # EBML container — the DocType separates Matroska from WebM
+    if (
+        data.startswith(_EBML_SIGNATURE)
+        and _MATROSKA_DOCTYPE in data[:_EBML_HEADER_SCAN]
+    ):
+        return _make_result("video/x-matroska")
 
     # RIFF container — check subtype at bytes 8-11
     if data[:4] == b"RIFF" and len(data) >= 12:
@@ -400,7 +418,7 @@ def detect_magic(data: bytes) -> DetectionResult | None:
         if data.startswith(prefix):
             if (
                 prefix in _TEXT_PLAUSIBLE_PREFIXES
-                and count_deleted(data[:_TEXT_GATE_BYTES], _NON_TEXT_ASCII) == 0
+                and count_deleted(data[:_TEXT_GATE_BYTES], non_text_ascii) == 0
             ):
                 return None
             return _make_result(mime)
@@ -425,6 +443,16 @@ def detect_magic(data: bytes) -> DetectionResult | None:
     return None
 
 
+def detect_magic(data: bytes) -> DetectionResult | None:
+    """Check *data* for known binary file magic numbers.
+
+    :param data: The raw byte data to examine.
+    :returns: A :class:`DetectionResult` with ``encoding=None`` and the
+        identified MIME type, or ``None`` if no magic number matches.
+    """
+    return _detect_magic(data, _NON_TEXT_ASCII)
+
+
 def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
     """Check data that reads as BOM-less UTF-16 or UTF-32 for a signature.
 
@@ -440,3 +468,20 @@ def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
     if data.startswith(_WIDE_TEXT_PREFIXES):
         return None
     return detect_magic(data)
+
+
+def detect_magic_over_escape_text(data: bytes) -> DetectionResult | None:
+    """Check data that reads as escape-encoded text or signed UTF-7 for a signature.
+
+    A TAR archive holding an ISO-2022, HZ-GB-2312, or UTF-7 file (or whose
+    first member starts with ``+/v8``), an ASCII PDF, an empty ZIP with an
+    escape comment, or a 7-bit binary header can contain valid escape
+    sequences and decode cleanly under that codec.  A signature is the better
+    evidence, except for short printable prefixes whose only control bytes in
+    the header are the ISO-2022 shift and escape controls themselves.
+
+    :param data: The raw byte data to examine.
+    :returns: The file-signature result, or ``None`` when there is no
+        signature or the text reading should stand.
+    """
+    return _detect_magic(data, _NON_ESCAPE_BINARY_ASCII)
