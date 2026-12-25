@@ -107,9 +107,10 @@ order:
    not override data that is valid multi-byte UTF-8, which is reported
    as UTF-8 with the markup MIME type.
 
-7. **ASCII Check** — If every byte is printable ASCII, tab, newline, or
-   carriage return, returns ``ascii`` at confidence 1.0. Sparse null
-   separators, up to 5% of the data, are tolerated at 0.99.
+7. **ASCII Check** — If every byte is printable ASCII, tab, newline,
+   vertical tab, form feed, or carriage return, returns ``ascii`` at
+   confidence 1.0. Sparse null separators, up to 5% of the data, are
+   tolerated at 0.99.
 
 8. **UTF-8 Validation** — Tests whether the data is valid UTF-8 by
    checking multi-byte sequence structure. UTF-8 has very distinctive

@@ -8,6 +8,14 @@ annotations.
 from chardet._utils import count_deleted
 from chardet.pipeline import ASCII_TEXT_BYTES, DetectionResult
 
+# Allowed bytes in ASCII text: printable ASCII plus all C0 whitespace
+# (\t, \n, \v, \f, \r), matching ``binary.py``'s non-binary whitespace set.
+# Vertical tab (0x0B) and form feed (0x0C) stay out of ``ASCII_TEXT_BYTES``
+# because ``magic.py`` treats them as non-text control bytes in its 64-byte
+# header gate and ``utf1632.py`` keeps them out of its null-separator guard
+# (they appear as high bytes in Oriya and Telugu UTF-16 code units).
+_ASCII_ALLOWED_BYTES: bytes = ASCII_TEXT_BYTES + b"\x0b\x0c"
+
 # Maximum fraction of null bytes to still classify data as ASCII.
 # Null-separated CLI output (find -print0, git ls-tree -z) typically has
 # 1-3.5% nulls.  5% covers all realistic cases.  The UTF-16 stage runs
@@ -37,9 +45,9 @@ def detect_ascii(data: bytes) -> DetectionResult | None:
     # Count rather than materialize the remainder: on a large all-ASCII
     # window the deletion translate would allocate an input-sized buffer
     # just to hand back an empty result.
-    # ASCII_TEXT_BYTES is the *allowed* set, so what the deletion leaves is
+    # _ASCII_ALLOWED_BYTES is the *allowed* set, so what the deletion leaves is
     # the disallowed bytes: count them as the complement.
-    disallowed = len(data) - count_deleted(data, ASCII_TEXT_BYTES)
+    disallowed = len(data) - count_deleted(data, _ASCII_ALLOWED_BYTES)
     if disallowed == 0:
         return DetectionResult(encoding="ascii", confidence=1.0, language=None)
     null_count = data.count(0)
