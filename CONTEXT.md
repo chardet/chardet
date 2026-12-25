@@ -40,7 +40,7 @@ Listed in execution order. Each stage's name matches its module in `chardet.pipe
 
 1. **BOM** — byte order mark detection. Confidence 1.0.
 2. **UTF-16/32 patterns** — null-byte patterns for BOM-less Unicode. Yields to a file signature, since a small image or archive can have the same pattern.
-3. **Escape sequences** — ISO-2022-JP/KR, HZ-GB-2312.
+3. **Escape sequences** — ISO-2022-JP/KR, HZ-GB-2312, UTF-7. Yields to a file signature (since 7-bit archives and binary formats can carry valid escape bytes) or a charset declaration.
 4. **Magic numbers** — 40+ binary file signatures (PNG, PDF, ZIP, etc.) plus ZIP-entry-name disambiguation for OOXML/EPUB.
 5. **Binary detection** — null-byte / control-char threshold for unrecognized binary. EBCDIC tab/newline controls do not count as binary evidence when the data is high-byte-dominated (plausibly EBCDIC text).
 6. **Markup charset** — `<meta charset>`, `<?xml encoding>`, CSS `@charset`, PEP 263 coding-declaration extraction, including declarations inside EBCDIC-encoded markup. The stage owns the whole decision: it walks the **declaration**s the parser yields, stops at the first whose name (or Windows superset, see **markup superset promotion**) decodes the window, answers with it if the caller's filters allow it and with nothing if they don't, decodes each failed encoding once however often the head repeats it, and yields to the UTF-8 precheck when the data has genuine multi-byte UTF-8 structure, keeping the declaration's MIME type.

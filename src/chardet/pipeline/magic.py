@@ -89,6 +89,11 @@ _TEXT_PLAUSIBLE_PREFIXES: frozenset[bytes] = frozenset(
 # counts vertical tab and form feed as text), which is why the gate reads
 # only the start of the window.
 _NON_TEXT_ASCII: bytes = bytes(range(0x80)).translate(None, ASCII_TEXT_BYTES)
+# Same bytes minus the ISO-2022 shift and escape controls (SO, SI, ESC).
+# Escape-encoded text starting with a short printable prefix like "ID3" or
+# "MZ" carries those bytes legitimately, while real binary files in those
+# formats put nulls or other controls in their headers.
+_NON_ESCAPE_BINARY_ASCII: bytes = _NON_TEXT_ASCII.translate(None, b"\x0e\x0f\x1b")
 # How much of the window the gate reads.  In 1,383 real files with these
 # signatures the first such byte is within the first 5 bytes, and bzip2
 # always has one within the first 15 (the high bits of the first block's
@@ -336,13 +341,8 @@ def _signature_may_be_file_name(data: bytes) -> bool:
     return False
 
 
-def detect_magic(data: bytes) -> DetectionResult | None:
-    """Check *data* for known binary file magic numbers.
-
-    :param data: The raw byte data to examine.
-    :returns: A :class:`DetectionResult` with ``encoding=None`` and the
-        identified MIME type, or ``None`` if no magic number matches.
-    """
+def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
+    """Check *data* for known binary file magic numbers."""
     if not data:
         return None
 
@@ -400,7 +400,7 @@ def detect_magic(data: bytes) -> DetectionResult | None:
         if data.startswith(prefix):
             if (
                 prefix in _TEXT_PLAUSIBLE_PREFIXES
-                and count_deleted(data[:_TEXT_GATE_BYTES], _NON_TEXT_ASCII) == 0
+                and count_deleted(data[:_TEXT_GATE_BYTES], non_text_ascii) == 0
             ):
                 return None
             return _make_result(mime)
@@ -425,6 +425,16 @@ def detect_magic(data: bytes) -> DetectionResult | None:
     return None
 
 
+def detect_magic(data: bytes) -> DetectionResult | None:
+    """Check *data* for known binary file magic numbers.
+
+    :param data: The raw byte data to examine.
+    :returns: A :class:`DetectionResult` with ``encoding=None`` and the
+        identified MIME type, or ``None`` if no magic number matches.
+    """
+    return _detect_magic(data, _NON_TEXT_ASCII)
+
+
 def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
     """Check data that reads as BOM-less UTF-16 or UTF-32 for a signature.
 
@@ -440,3 +450,20 @@ def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
     if data.startswith(_WIDE_TEXT_PREFIXES):
         return None
     return detect_magic(data)
+
+
+def detect_magic_over_escape_text(data: bytes) -> DetectionResult | None:
+    """Check data that reads as escape-encoded text or signed UTF-7 for a signature.
+
+    A TAR archive holding an ISO-2022, HZ-GB-2312, or UTF-7 file (or whose
+    first member starts with ``+/v8``), an ASCII PDF, an empty ZIP with an
+    escape comment, or a 7-bit binary header can contain valid escape
+    sequences and decode cleanly under that codec.  A signature is the better
+    evidence, except for short printable prefixes whose only control bytes in
+    the header are the ISO-2022 shift and escape controls themselves.
+
+    :param data: The raw byte data to examine.
+    :returns: The file-signature result, or ``None`` when there is no
+        signature or the text reading should stand.
+    """
+    return _detect_magic(data, _NON_ESCAPE_BINARY_ASCII)
