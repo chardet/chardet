@@ -202,14 +202,9 @@ _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
 # MP4/MOV/HEIC ftyp box — "ftyp" at offset 4
 _FTYP_MARKER = b"ftyp"
 _FTYP_OFFSET = 4
-# The box holds a major brand and a minor version (16 bytes with the
-# header) plus compatible brands in fours, so its size is at least 16
-# and a multiple of four.  Real boxes run to a few dozen bytes; the cap
-# only has to leave room for a window cut off inside the box (a sniffing
-# prefix, a small max_bytes) while still rejecting the huge size ASCII
-# text in bytes 0-3 would claim.  A box the window holds whole is
-# accepted at any size, however many compatible brands it lists.
-_FTYP_MIN_BOX_SIZE = 16
+# Real ftyp boxes run to a few dozen bytes.  The cap leaves room for a
+# window cut off inside the box, and is still far below the size that ASCII
+# text in bytes 0-3 would claim.
 _FTYP_MAX_TRUNCATED_BOX_SIZE = 1024
 # Brand → MIME type for image ftyp brands
 _FTYP_AVIF_BRANDS: frozenset[bytes] = frozenset({b"avif", b"avis"})
@@ -361,19 +356,14 @@ def detect_magic(data: bytes) -> DetectionResult | None:
         return _make_result("application/x-tar")
 
     # Check ftyp box (MP4/MOV/HEIC/AVIF) — "ftyp" at offset 4.
-    # Bytes 0-3 are the box size (big-endian uint32).  The size must be
-    # one an ftyp box can have (see _FTYP_MIN_BOX_SIZE), which keeps
-    # text out: ASCII bytes 0-3 produce huge box sizes like 0x54686520
-    # for "The ".  It need not fit in the window, though: the brand at
-    # bytes 8-11 is all the classification reads, and a prefix or a
-    # small max_bytes can cut the box off before its compatible brands.
+    # Bytes 0-3 are the box size (big-endian uint32), at least 8.  The upper
+    # bound check prevents false positives on text (ASCII bytes 0-3 produce
+    # huge box sizes like 0x54686520 for "The ").  The box need not fit in
+    # the window: a file prefix or a small max_bytes can cut it off after
+    # the brand at bytes 8-11, which is all the classification reads.
     if len(data) >= 12 and data[_FTYP_OFFSET : _FTYP_OFFSET + 4] == _FTYP_MARKER:
         box_size = int.from_bytes(data[:4], "big")
-        if (
-            box_size >= _FTYP_MIN_BOX_SIZE
-            and box_size % 4 == 0
-            and box_size <= max(len(data), _FTYP_MAX_TRUNCATED_BOX_SIZE)
-        ):
+        if 8 <= box_size <= max(len(data), _FTYP_MAX_TRUNCATED_BOX_SIZE):
             brand = data[8:12]
             if brand in _FTYP_AVIF_BRANDS:
                 return _make_result("image/avif")

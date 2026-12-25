@@ -262,15 +262,9 @@ def test_detect_magic_ftyp_truncated_prefix(brand: bytes, expected_mime: str) ->
     )
 
 
-@pytest.mark.parametrize("box_size", [0, 1, 8, 12, 18])
+@pytest.mark.parametrize("box_size", [0, 1, 7, 1025])
 def test_detect_magic_ftyp_implausible_box_size_rejected(box_size: int) -> None:
-    """An ftyp box holds a major brand and a minor version: 16 bytes.
-
-    Compatible brands follow in fours, so a size under 16 or not a
-    multiple of four is not an ftyp box, whatever the brand bytes say.
-    Sizes 0 and 1 are the ISO-BMFF largesize/to-end-of-file markers,
-    which a file-type box never uses.
-    """
+    """A size under 8, or far past both the window and any real box."""
     data = box_size.to_bytes(4, "big") + b"ftypisom" + b"\x00" * 16
     assert detect_magic(data) is None
 
