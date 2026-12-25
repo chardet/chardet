@@ -23,12 +23,6 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"RIFF\x00\x00\x00\x00WEBP", "RIFF subtype (WEBP)", "Images"),
     (b"RIFF\x00\x00\x00\x00WAVE", "RIFF subtype (WAVE)", "Audio"),
     (b"RIFF\x00\x00\x00\x00AVI ", "RIFF subtype (AVI)", "Video"),
-    # Ogg
-    (
-        b"OggS\x00\x02" + b"\x00" * 20 + b"\x01\x07\x80theora",
-        "Ogg stream header (Theora)",
-        "Video",
-    ),
     # FORM
     (b"FORM\x00\x00\x00\x00AIFF", "FORM subtype (AIFF)", "Audio"),
     # Magic numbers - Images
@@ -55,6 +49,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"ID3" + b"\x00" * 10, "Magic (49 44 33)", "Audio"),
     (b"MThd" + b"\x00" * 10, "Magic (4d 54 68 64)", "Audio"),
     (b"OggS" + b"\x00" * 10, "Magic (4f 67 67 53)", "Audio"),
+    (
+        b"OggS\x00\x02" + b"\x00" * 20 + b"\x01\x07\x80theora",
+        "Ogg stream header (Theora)",
+        "Video",
+    ),
     (b"fLaC" + b"\x00" * 10, "Magic (66 4c 61 43)", "Audio"),
     (b"\x1a\x45\xdf\xa3" + b"\x00" * 8, "Magic (1a 45 df a3)", "Video"),
     # Magic numbers - Archives
