@@ -46,6 +46,10 @@ Unreleased
   (`Mark Colley <https://github.com/M-Colley>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#495 <https://github.com/chardet/chardet/pull/495>`_)
+- BigTIFF files, the kind used for images over 4 GB, are now
+  ``image/tiff`` instead of ``application/octet-stream``.
+  (`baimo <https://github.com/baimocn>`_,
+  `#499 <https://github.com/chardet/chardet/pull/499>`_)
 - The first few bytes of an MP4, MOV, HEIC, or AVIF file are now enough
   to recognize it.  When the input ended inside the ``ftyp`` box, it could
   come back as UTF-16 text.
