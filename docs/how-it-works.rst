@@ -92,7 +92,8 @@ order:
    source, where line 2 counts only when line 1 is blank or a comment.
    Markup declarations are read the way the WHATWG prescan reads them:
    comments are skipped, a ``<meta`` inside a tag's quoted attribute
-   value (another meta's included) is not a tag, a UTF-16 label found in ASCII
+   value (another meta's included) is not a tag and a ``<!--`` there
+   does not open a comment, a UTF-16 label found in ASCII
    bytes is read as UTF-8 (a UTF-16 or UTF-32 PEP 263 cookie is ignored,
    since Python cannot read the file under it), and ``x-user-defined`` means
    Windows-1252. An XML declaration counts only at the start of the
