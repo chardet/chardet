@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import tarfile
 import zipfile
 
 import pytest
@@ -8,6 +9,8 @@ from utils import get_data_dir
 
 import chardet
 from chardet.detector import UniversalDetector
+from chardet.pipeline.bom import detect_bom
+from chardet.pipeline.escape import detect_escape_encoding
 from chardet.pipeline.magic import detect_magic
 from chardet.pipeline.markup import detect_markup_charset
 from chardet.pipeline.utf1632 import detect_utf1632_patterns
@@ -116,6 +119,161 @@ def test_wide_text_that_starts_like_a_file_signature(text: str, encoding: str) -
     data = text.encode(encoding)
     assert detect_magic(data.ljust(64, b"\x00")) is not None
     assert chardet.detect(data)["encoding"] == encoding
+
+
+def _tar_with_member(
+    name: str, payload: bytes, archive_format: int = tarfile.USTAR_FORMAT
+) -> bytes:
+    """Return a single-member TAR archive in *archive_format*."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=archive_format) as archive:
+        info = tarfile.TarInfo(name=name)
+        info.size = len(payload)
+        archive.addfile(info, io.BytesIO(payload))
+    return buffer.getvalue()
+
+
+def _empty_zip_with_comment(comment: bytes) -> bytes:
+    """Return an empty ZIP archive carrying *comment*."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.comment = comment
+    return buffer.getvalue()
+
+
+#: Valid 7-bit binary files whose bytes also pass the escape-sequence stage.
+_FILES_THAT_READ_AS_ESCAPE: dict[str, tuple[bytes, str]] = {
+    "tar-iso2022-jp": (
+        _tar_with_member("doc.txt", "こんにちは世界".encode("iso2022_jp")),
+        "application/x-tar",
+    ),
+    "tar-iso2022-kr": (
+        _tar_with_member("doc.txt", "안녕하세요 세계".encode("iso2022_kr")),
+        "application/x-tar",
+    ),
+    "tar-hz": (
+        _tar_with_member("doc.txt", "你好世界，这是中文测试。".encode("hz")),
+        "application/x-tar",
+    ),
+    "tar-utf7": (
+        _tar_with_member("doc.txt", "Hello 世界! Café".encode("utf-7")),
+        "application/x-tar",
+    ),
+    "tar-html-iso2022-jp": (
+        _tar_with_member(
+            "page.html",
+            b'<meta charset="iso-8859-1">' + "こんにちは".encode("iso2022_jp"),
+            archive_format=tarfile.GNU_FORMAT,
+        ),
+        "application/x-tar",
+    ),
+    "pdf-utf7": (
+        b"%PDF-1.4\n1 0 obj\n(Hello +ZeVnLIqe-)\nendobj\n%%EOF\n",
+        "application/pdf",
+    ),
+    "pdf-hz": (
+        b"%PDF-1.4\n1 0 obj\n(~{Dc:C~})\nendobj\n%%EOF\n",
+        "application/pdf",
+    ),
+    "pdf-iso2022-jp": (
+        b"%PDF-1.4\n1 0 obj\n(\x1b$B$3$s$K$A$O\x1b(B)\nendobj\n%%EOF\n",
+        "application/pdf",
+    ),
+    "empty-zip-utf7-comment": (
+        _empty_zip_with_comment("Hello 世界".encode("utf-7")),
+        "application/zip",
+    ),
+    "midi-utf7-track": (
+        b"MThd\x00\x00\x00\x06\x00\x00\x00\x01\x00\x60MTrk\x00\x00\x01\x00"
+        + b"Track lyric text. " * 25
+        + "Hello 世界".encode("utf-7"),
+        "audio/midi",
+    ),
+    "id3-iso2022-jp": (
+        b"ID3\x03\x00\x00\x00\x00\x02\x00TIT2\x00\x00\x01\x00\x00\x00\x00"
+        + b"Track title text. " * 25
+        + "こんにちは".encode("iso2022_jp"),
+        "audio/mpeg",
+    ),
+    "sqlite-utf7": (
+        b"SQLite format 3\x00" + b"\x00" * 32 + "Hello 世界".encode("utf-7"),
+        "application/x-sqlite3",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(_FILES_THAT_READ_AS_ESCAPE))
+def test_binary_file_with_escape_bytes_is_not_escape_text(case: str) -> None:
+    """A file signature beats escape-sequence detection.
+
+    TAR archives holding 7-bit escape-encoded files, ASCII PDFs, empty ZIPs
+    with escape comments, and 7-bit binary headers decode cleanly under
+    escape codecs and came back as text/plain at 0.95.
+    """
+    data, mime_type = _FILES_THAT_READ_AS_ESCAPE[case]
+    assert detect_utf1632_patterns(data) is None
+    assert detect_escape_encoding(data) is not None  # still the trap it was
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["confidence"] == 1.0
+    assert result["mime_type"] == mime_type
+
+
+@pytest.mark.parametrize(
+    ("name", "payload"),
+    [
+        ("+/v8-notes.txt", b"hello world\n"),
+        ("+/v8-page.html", b'<meta charset="iso-8859-1"><p>hello</p>\n'),
+    ],
+)
+def test_tar_member_starting_with_utf7_bom_is_tar(name: str, payload: bytes) -> None:
+    """A TAR archive whose first member starts with ``+/v8`` is still a TAR."""
+    data = _tar_with_member(name, payload)
+    bom = detect_bom(data)
+    assert bom is not None
+    assert bom.encoding == "utf-7"
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["confidence"] == 1.0
+    assert result["mime_type"] == "application/x-tar"
+
+
+def test_tar_with_escape_text_consistent_across_apis() -> None:
+    """detect_all and UniversalDetector agree with detect on a TAR archive."""
+    data, mime_type = _FILES_THAT_READ_AS_ESCAPE["tar-iso2022-jp"]
+    all_results = chardet.detect_all(data)
+    assert all_results[0]["encoding"] is None
+    assert all_results[0]["mime_type"] == mime_type
+
+    detector = UniversalDetector()
+    detector.feed(data[:256])
+    detector.feed(data[256:])
+    stream_result = detector.close()
+    assert stream_result["encoding"] is None
+    assert stream_result["mime_type"] == mime_type
+
+
+@pytest.mark.parametrize(
+    ("data", "expected_encoding", "triggers_plain_magic"),
+    [
+        ("ID3タグの解説".encode("iso-2022-jp"), "ISO-2022-JP", True),
+        ("MZファイルの説明".encode("iso-2022-jp"), "ISO-2022-JP", True),
+        ("OTTOフォント".encode("iso-2022-jp"), "ISO-2022-JP", True),
+        ("MThdヘッダ".encode("iso-2022-jp"), "ISO-2022-JP", True),
+        (b"ID3" + "안녕하세요 한국어".encode("iso2022_kr"), "ISO-2022-KR", True),
+        (b"ID3\x1b$B$3$s\x1b(B\x0e12\x0f", "iso2022_jp_ext", True),
+        ("ID3标签测试".encode("hz"), "HZ-GB-2312", False),
+        ("ID3标签测试".encode("utf-7"), "utf-7", False),
+    ],
+)
+def test_escape_text_starting_with_short_signature_stays_text(
+    data: bytes, expected_encoding: str, *, triggers_plain_magic: bool
+) -> None:
+    """Short printable prefixes followed only by ISO-2022/HZ/UTF-7 text stay text."""
+    assert (detect_magic(data) is not None) is triggers_plain_magic
+    result = chardet.detect(data)
+    assert result["encoding"] == expected_encoding
+    assert result["mime_type"] == "text/plain"
 
 
 def test_detect_jpeg_returns_mime_type() -> None:

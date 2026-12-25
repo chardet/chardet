@@ -21,7 +21,11 @@ from chardet.pipeline.binary import is_binary
 from chardet.pipeline.bom import detect_bom
 from chardet.pipeline.escape import detect_escape_encoding
 from chardet.pipeline.language import fill_languages
-from chardet.pipeline.magic import detect_magic, detect_magic_over_wide_text
+from chardet.pipeline.magic import (
+    detect_magic,
+    detect_magic_over_escape_text,
+    detect_magic_over_wide_text,
+)
 from chardet.pipeline.markup import detect_markup_charset
 from chardet.pipeline.postprocess import postprocess_results
 from chardet.pipeline.statistical import score_candidates
@@ -302,9 +306,12 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
     bom_result = detect_bom(data, input_truncated=input_truncated)
     if bom_result is not None and bom_result.encoding in allowed:
         # The UTF-7 signature is five ASCII bytes, not a byte order mark
-        # no other charset would hold, so it yields to a declaration the
-        # way the escape stage's answers do below.
+        # no other charset would hold, so it yields to a file signature or
+        # a declaration the way the escape stage's answers do below.
         if bom_result.encoding == "utf-7":
+            magic = detect_magic_over_escape_text(data)
+            if magic is not None:
+                return [magic]
             declared = detect_markup_charset(data, allowed)
             if declared is not None:
                 return [declared]
@@ -336,13 +343,16 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
         and escape_result.encoding is not None
         and escape_result.encoding in allowed
     ):
-        # Escape sequences are ASCII bytes that a page in any charset can
-        # hold, so a declaration that decodes the window is the better
-        # evidence and wins, as it does in every browser.  The exception
-        # is an ISO-2022 answer under a declared ISO-2022 name: that is
-        # the same family, and the designations name the variant.  The
-        # head scan costs a few microseconds on a stream that declares
-        # nothing.
+        # Escape sequences are ASCII bytes that a binary container or a page
+        # in any charset can hold, so a file signature beats the answer, and
+        # then a declaration that decodes the window wins, as it does in
+        # every browser.  The exception is an ISO-2022 answer under a
+        # declared ISO-2022 name: that is the same family, and the
+        # designations name the variant.  Both checks cost a few
+        # microseconds on a stream that matches neither.
+        magic = detect_magic_over_escape_text(data)
+        if magic is not None:
+            return [magic]
         declared = detect_markup_charset(data, allowed)
         if (
             declared is not None

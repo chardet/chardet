@@ -16,8 +16,8 @@ order:
    ``utf-7`` with confidence 1.0, but only when the rest of the examined
    window decodes under that encoding; a mark on bytes that do not
    decode is passed over. The UTF-7 signature (``+/v8-``) is ASCII
-   bytes, so it yields to a charset declaration like the answers in
-   step 3.
+   bytes, so it yields to a file signature or a charset declaration like
+   the answers in step 3.
 
 2. **UTF-16/32 Patterns** — Detects BOM-less UTF-16 and UTF-32 by
    analyzing null-byte patterns. Interleaved null bytes strongly indicate
@@ -34,8 +34,11 @@ order:
 3. **Escape Sequences** — Identifies escape-based encodings like
    ISO-2022-JP, ISO-2022-KR, HZ-GB-2312, and UTF-7 by matching their
    characteristic escape byte sequences, then decoding the whole window
-   to confirm. Escape sequences are ASCII bytes that a page in any
-   charset can hold, so when the page has a charset declaration (step 6)
+   to confirm. Escape sequences are ASCII bytes that a binary container
+   (such as a TAR archive or ASCII PDF) or a page in any charset can
+   hold, so a file signature from step 4 beats the answer (except for
+   short printable prefixes whose only control bytes are ISO-2022 shifts
+   and escapes), and when the page has a charset declaration (step 6)
    that decodes it, the declaration wins, as it does in a browser. The
    one exception is an ISO-2022 answer on a page that declares an
    ISO-2022 name, where the escape sequences pick the variant.
