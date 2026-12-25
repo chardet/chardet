@@ -234,6 +234,42 @@ def test_detect_magic_ftyp_ascii_prefix_rejected() -> None:
 
 
 @pytest.mark.parametrize(
+    ("brand", "expected_mime"),
+    [
+        (b"isom", "video/mp4"),
+        (b"avif", "image/avif"),
+        (b"heic", "image/heic"),
+        (b"M4A ", "audio/mp4"),
+        (b"qt  ", "video/quicktime"),
+    ],
+)
+def test_detect_magic_ftyp_truncated_prefix(brand: bytes, expected_mime: str) -> None:
+    """A prefix cut off inside the ftyp box still names the format.
+
+    Sniffing callers hand over the first bytes of a file, and a small
+    ``max_bytes`` cuts the window the same way.  The major brand at
+    bytes 8-11 is all the classification reads, so a 24-byte ftyp box
+    whose compatible brands fall past the window must not lose the
+    answer -- the 12-byte MP4 prefix otherwise reads as UTF-16-LE text.
+    """
+    data = b"\x00\x00\x00\x18ftyp" + brand
+    result = detect_magic(data)
+    assert result is not None
+    assert result.mime_type == expected_mime
+    assert chardet.detect(data)["mime_type"] == expected_mime
+    assert chardet.detect(data + b"\x00" * 100, max_bytes=12)["mime_type"] == (
+        expected_mime
+    )
+
+
+@pytest.mark.parametrize("box_size", [0, 1, 7, 1025])
+def test_detect_magic_ftyp_implausible_box_size_rejected(box_size: int) -> None:
+    """A size under 8, or far past both the window and any real box."""
+    data = box_size.to_bytes(4, "big") + b"ftypisom" + b"\x00" * 16
+    assert detect_magic(data) is None
+
+
+@pytest.mark.parametrize(
     "data",
     [
         b"BM",
