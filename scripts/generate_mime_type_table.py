@@ -23,6 +23,8 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"RIFF\x00\x00\x00\x00WEBP", "RIFF subtype (WEBP)", "Images"),
     (b"RIFF\x00\x00\x00\x00WAVE", "RIFF subtype (WAVE)", "Audio"),
     (b"RIFF\x00\x00\x00\x00AVI ", "RIFF subtype (AVI)", "Video"),
+    # EBML
+    (b"\x1a\x45\xdf\xa3\x8b\x42\x82\x88matroska", "EBML DocType (matroska)", "Video"),
     # FORM
     (b"FORM\x00\x00\x00\x00AIFF", "FORM subtype (AIFF)", "Audio"),
     # Magic numbers - Images

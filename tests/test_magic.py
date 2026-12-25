@@ -121,6 +121,15 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.mime_type == expected_mime
 
 
+def test_detect_magic_matroska_doctype() -> None:
+    # The EBML header ``ffmpeg -f matroska`` writes.
+    data = (
+        b"\x1a\x45\xdf\xa3\xa3\x42\x86\x81\x01\x42\xf7\x81\x01\x42\xf2\x81\x04"
+        b"\x42\xf3\x81\x08\x42\x82\x88matroska\x42\x87\x81\x04\x42\x85\x81\x02"
+    )
+    assert chardet.detect(data)["mime_type"] == "video/x-matroska"
+
+
 def test_detect_magic_no_match() -> None:
     result = detect_magic(b"Hello, world! This is plain text.")
     assert result is None

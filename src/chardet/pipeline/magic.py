@@ -109,6 +109,12 @@ _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\x00\x01\x00\x00",  # the same letter in UTF-32-LE
 )
 
+# Matroska and WebM share the EBML signature; the DocType element of the EBML
+# header (RFC 8794) tells them apart.  42 82 is its ID and 88 its length.
+_EBML_SIGNATURE = b"\x1a\x45\xdf\xa3"
+_MATROSKA_DOCTYPE = b"\x42\x82\x88matroska"
+_EBML_HEADER_SCAN = 64
+
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
 _TAR_SIGNATURES: tuple[bytes, ...] = (b"ustar\x00", b"ustar ")
@@ -376,6 +382,13 @@ def detect_magic(data: bytes) -> DetectionResult | None:
             if brand in _FTYP_QUICKTIME_BRANDS:
                 return _make_result("video/quicktime")
             return _make_result("video/mp4")
+
+    # EBML container — the DocType separates Matroska from WebM
+    if (
+        data.startswith(_EBML_SIGNATURE)
+        and _MATROSKA_DOCTYPE in data[:_EBML_HEADER_SCAN]
+    ):
+        return _make_result("video/x-matroska")
 
     # RIFF container — check subtype at bytes 8-11
     if data[:4] == b"RIFF" and len(data) >= 12:
