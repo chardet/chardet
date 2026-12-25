@@ -72,7 +72,7 @@ Accuracy
 The suite's 8 binary files count as correct for any detector that
 declines them (``encoding=None``).  chardet additionally identifies
 their format --- every result carries a ``mime_type``, matched against
-40+ magic-number signatures --- which no other detector here offers.
+80+ magic-number signatures --- which no other detector here offers.
 That is a capability rather than an accuracy difference, so it appears
 nowhere else in these tables; see :doc:`supported-mime-types`.
 

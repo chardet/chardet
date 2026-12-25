@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import plistlib
 import struct
 import tarfile
 import zipfile
@@ -13,6 +14,9 @@ from chardet.pipeline.magic import (
     _TEXT_PLAUSIBLE_PREFIXES,
     detect_magic,
 )
+
+#: The JPEG 2000 signature box, and the start of the ftyp box up to its brand.
+_JPEG2000 = b"\x00\x00\x00\x0cjP  \r\n\x87\n\x00\x00\x00\x14ftyp"
 
 
 @pytest.mark.parametrize("comment", [b"", b"No files matched the export filter"])
@@ -62,6 +66,14 @@ def test_empty_zip_archive(comment: bytes) -> None:
         ),
         # JPEG XL codestream (2-byte signature)
         (b"\xff\x0a" + b"\x00" * 8, "image/jxl"),
+        (b"icns\x00\x00\x2c\x82TOC ", "image/x-icns"),
+        # JPEG 2000 family: a shared signature box, then an ftyp box
+        (_JPEG2000 + b"jp2 " + b"\x00" * 8, "image/jp2"),
+        (_JPEG2000 + b"jpx " + b"\x00" * 8, "image/jpx"),
+        (_JPEG2000 + b"jpm " + b"\x00" * 8, "image/jpm"),
+        (_JPEG2000 + b"mjp2" + b"\x00" * 8, "video/mj2"),
+        # cut off before the brand
+        (_JPEG2000, "image/jp2"),
         # ftyp-based images (AVIF, HEIC)
         (b"\x00\x00\x00\x1cftyp" + b"avif" + b"\x00" * 16, "image/avif"),
         (b"\x00\x00\x00\x1cftyp" + b"heic" + b"\x00" * 16, "image/heic"),
@@ -82,6 +94,11 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"FORM\x00\x00\x00\x00AIFF", "audio/aiff"),
         (b"FORM\x00\x00\x00\x00AIFC", "audio/aiff"),
         (b"\x1a\x45\xdf\xa3" + b"\x00" * 8, "video/webm"),
+        (b"FLV\x01\x05\x00\x00\x00\x09\x00\x00\x00\x00", "video/x-flv"),
+        (
+            bytes.fromhex("3026b2758e66cf11a6d900aa0062ce6c") + b"\x00" * 8,
+            "application/vnd.ms-asf",
+        ),
         # Archives
         (b"PK\x03\x04" + b"\x00" * 8, "application/zip"),
         (b"\x1f\x8b" + b"\x00" * 10, "application/gzip"),
@@ -91,6 +108,15 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"Rar!\x1a\x07\x00" + b"\x00" * 8, "application/vnd.rar"),
         (b"Rar!\x1a\x07\x01\x00" + b"\x00" * 8, "application/vnd.rar"),
         (b"\x28\xb5\x2f\xfd" + b"\x00" * 8, "application/zstd"),
+        (b"\x04\x22\x4d\x18\x68\x40\xdc" + b"\x00" * 8, "application/x-lz4"),
+        (b"MSCF" + b"\x00" * 8, "application/vnd.ms-cab-compressed"),
+        (b"!<arch>\nlibx.o/         0           ", "application/x-archive"),
+        (
+            b"!<arch>\ndebian-binary   1700000000  ",
+            "application/vnd.debian.binary-package",
+        ),
+        (b"\xed\xab\xee\xdb\x03\x00\x00\x00\x00\x01", "application/x-rpm"),
+        (b"\xed\xab\xee\xdb\x04\x00\x00\x00\x00\x01", "application/x-rpm"),
         # TAR at offset 257
         (b"\x00" * 257 + b"ustar\x00" + b"\x00" * 8, "application/x-tar"),
         (b"\x00" * 257 + b"ustar " + b"\x00" * 8, "application/x-tar"),
@@ -100,6 +126,27 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"ARROW1" + b"\x00" * 8, "application/vnd.apache.arrow.file"),
         (b"PAR1" + b"\x00" * 8, "application/vnd.apache.parquet"),
         (b"\x00asm" + b"\x00" * 8, "application/wasm"),
+        (
+            b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 16,
+            "application/x-ole-storage",
+        ),
+        (plistlib.dumps({"a": 1}, fmt=plistlib.FMT_BINARY), "application/x-bplist"),
+        # gettext catalogs: signature, format revision, number of strings
+        (struct.pack("<3I", 0x950412DE, 0, 2), "application/x-gettext-translation"),
+        (struct.pack(">3I", 0x950412DE, 0, 2), "application/x-gettext-translation"),
+        (b"NIBArchive" + struct.pack("<2I", 1, 9), "application/x-nib"),
+        (b"\x89HDF\r\n\x1a\n" + b"\x00" * 8, "application/vnd.hdfgroup.hdf5"),
+        (b"\x93NUMPY\x01\x00v\x00{'descr': '<f8'", "application/x-numpy-data"),
+        (b"GGUF" + struct.pack("<I2Q", 3, 1, 2), "application/x-gguf"),
+        # pcap: signature, then version 2.4, in both byte orders and with
+        # microsecond and nanosecond timestamps
+        (struct.pack("<I2H", 0xA1B2C3D4, 2, 4), "application/vnd.tcpdump.pcap"),
+        (struct.pack(">I2H", 0xA1B2C3D4, 2, 4), "application/vnd.tcpdump.pcap"),
+        (struct.pack("<I2H", 0xA1B23C4D, 2, 4), "application/vnd.tcpdump.pcap"),
+        (struct.pack(">I2H", 0xA1B23C4D, 2, 4), "application/vnd.tcpdump.pcap"),
+        # pcapng: block type, block length, byte-order mark
+        (struct.pack("<3I", 0x0A0D0D0A, 28, 0x1A2B3C4D), "application/x-pcapng"),
+        (struct.pack(">3I", 0x0A0D0D0A, 28, 0x1A2B3C4D), "application/x-pcapng"),
         # Executables / Bytecode
         (b"dex\n" + b"\x00" * 8, "application/vnd.android.dex"),
         (b"\x7fELF" + b"\x00" * 8, "application/x-elf"),
@@ -112,6 +159,7 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"wOFF" + b"\x00" * 8, "font/woff"),
         (b"wOF2" + b"\x00" * 8, "font/woff2"),
         (b"OTTO" + b"\x00" * 8, "font/otf"),
+        (b"ttcf\x00\x02\x00\x00\x00\x00\x00\x02", "font/collection"),
         (b"\x00\x01\x00\x00" + b"\x00" * 8, "font/ttf"),
     ],
     ids=lambda p: p if isinstance(p, str) else None,
@@ -223,6 +271,16 @@ def test_detect_magic_ftyp_text_false_positive() -> None:
         b"qoif opens a QOI file.\n",
         b"dex\nfiles hold Android bytecode.\n",
         b"fLaC is lossless audio.\n",
+        b"icns files hold Mac icons.\n",
+        b"ttcf opens a font collection.\n",
+        b"GGUF files hold model weights.\n",
+        b"FLV was the Flash video format.\n",
+        b"MSCF opens a Cabinet file.\n",
+        b"NIBArchive files hold Mac interfaces.\n",
+        b"\n\r\r\nMangled line endings.\n",
+        # The first four bytes match a pcap file's
+        "〔촬영〕 서울에서\n".encode("euc-kr"),
+        "悦病\n".encode("gb18030"),
     ],
 )
 def test_detect_magic_short_signature_on_text_rejected(data: bytes) -> None:
@@ -351,6 +409,8 @@ def test_detect_magic_bm_tar_member_is_tar(name: bytes) -> None:
         "ID3notes.txt",
         "%PDF-report.txt",
         "PAR1.csv",
+        "icns/app.icns",
+        "GGUF-notes.txt",
     ],
 )
 @pytest.mark.parametrize("archive_format", [tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT])

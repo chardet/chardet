@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import plistlib
 import tarfile
 import zipfile
 
@@ -88,6 +89,24 @@ _FILES_THAT_READ_AS_UTF16 = {
         "08000002024c01003b"
     ),
     "application/zip": _small_zip(),
+    # The binary form of a localized .strings file.
+    "application/x-bplist": plistlib.dumps(
+        {
+            "1.title": "Да",
+            "2.title": "Нет",
+            "3.title": "Отмена",
+            "4.title": "Готово",
+            "5.title": "Открыть",
+            "6.title": "Закрыть",
+            "7.title": "Сохранить",
+            "8.title": "Удалить",
+        },
+        fmt=plistlib.FMT_BINARY,
+    ),
+    # What numpy.save writes for an empty float array.
+    "application/x-numpy-data": b"\x93NUMPY\x01\x00v\x00"
+    + b"{'descr': '<f8', 'fortran_order': False, 'shape': (0,), }".ljust(117)
+    + b"\n",
 }
 
 
@@ -95,7 +114,7 @@ _FILES_THAT_READ_AS_UTF16 = {
 def test_small_binary_file_is_not_utf16(mime_type: str) -> None:
     """A file signature beats the UTF-16 null pattern.
 
-    These came back as Chinese or Korean UTF-16 text at 0.95.
+    These came back as UTF-16 text, mostly Chinese or Korean, at 0.95.
     """
     data = _FILES_THAT_READ_AS_UTF16[mime_type]
     assert detect_utf1632_patterns(data) is not None  # still the trap it was
