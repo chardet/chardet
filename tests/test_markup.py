@@ -185,6 +185,25 @@ def test_attribute_value_comment_does_not_drop_the_declaration():
     assert detect(page)["encoding"] == "Windows-1252"
 
 
+@pytest.mark.parametrize(
+    "label",
+    [b"koi8-r<!-- x", b"koi8-r<!--", b"koi8-r<"],
+)
+def test_a_comment_opener_in_the_label_is_not_a_label(label: bytes):
+    """A charset label holding ``<`` names nothing, so the next one wins.
+
+    The comment scan leaves the opener inside the value alone, and the
+    codec lookup drops trailing punctuation, so ``koi8-r<!--`` would
+    otherwise answer KOI8-R where a browser reads the second declaration.
+    """
+    data = (
+        b'<html><head><meta charset="' + label + b'">'
+        b'<meta charset="iso-8859-1">' + _LATIN1_TEXT
+    )
+    assert _declarations(data) == _html("iso8859-1")
+    assert detect(data)["encoding"] == "ISO-8859-1"
+
+
 def test_unquoted_equals_does_not_open_a_value():
     """A quote opens a value only right after ``=``, as in the prescan."""
     data = b'<a b"c><meta charset="iso-8859-1">' + _LATIN1_TEXT
