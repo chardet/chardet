@@ -109,6 +109,12 @@ _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\x00\x01\x00\x00",  # the same letter in UTF-32-LE
 )
 
+# Matroska and WebM share the EBML signature; the DocType element of the EBML
+# header (RFC 8794) tells them apart.  42 82 is its ID and 88 its length.
+_EBML_SIGNATURE = b"\x1a\x45\xdf\xa3"
+_MATROSKA_DOCTYPE = b"\x42\x82\x88matroska"
+_EBML_HEADER_SCAN = 64
+
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
 _TAR_SIGNATURES: tuple[bytes, ...] = (b"ustar\x00", b"ustar ")
@@ -202,6 +208,10 @@ _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
 # MP4/MOV/HEIC ftyp box — "ftyp" at offset 4
 _FTYP_MARKER = b"ftyp"
 _FTYP_OFFSET = 4
+# Real ftyp boxes run to a few dozen bytes.  The cap leaves room for a
+# window cut off inside the box, and is still far below the size that ASCII
+# text in bytes 0-3 would claim.
+_FTYP_MAX_TRUNCATED_BOX_SIZE = 1024
 # Brand → MIME type for image ftyp brands
 _FTYP_AVIF_BRANDS: frozenset[bytes] = frozenset({b"avif", b"avis"})
 _FTYP_HEIC_BRANDS: frozenset[bytes] = frozenset({b"heic", b"heix"})
@@ -352,13 +362,14 @@ def detect_magic(data: bytes) -> DetectionResult | None:
         return _make_result("application/x-tar")
 
     # Check ftyp box (MP4/MOV/HEIC/AVIF) — "ftyp" at offset 4.
-    # Bytes 0-3 are the box size (big-endian uint32).  Valid ftyp boxes
-    # have size >= 8 and <= file length.  The upper bound check prevents
-    # false positives on text (ASCII bytes 0-3 produce huge box sizes
-    # like 0x54686520 for "The ").
+    # Bytes 0-3 are the box size (big-endian uint32), at least 8.  The upper
+    # bound check prevents false positives on text (ASCII bytes 0-3 produce
+    # huge box sizes like 0x54686520 for "The ").  The box need not fit in
+    # the window: a file prefix or a small max_bytes can cut it off after
+    # the brand at bytes 8-11, which is all the classification reads.
     if len(data) >= 12 and data[_FTYP_OFFSET : _FTYP_OFFSET + 4] == _FTYP_MARKER:
         box_size = int.from_bytes(data[:4], "big")
-        if 8 <= box_size <= len(data):
+        if 8 <= box_size <= max(len(data), _FTYP_MAX_TRUNCATED_BOX_SIZE):
             brand = data[8:12]
             if brand in _FTYP_AVIF_BRANDS:
                 return _make_result("image/avif")
@@ -371,6 +382,13 @@ def detect_magic(data: bytes) -> DetectionResult | None:
             if brand in _FTYP_QUICKTIME_BRANDS:
                 return _make_result("video/quicktime")
             return _make_result("video/mp4")
+
+    # EBML container — the DocType separates Matroska from WebM
+    if (
+        data.startswith(_EBML_SIGNATURE)
+        and _MATROSKA_DOCTYPE in data[:_EBML_HEADER_SCAN]
+    ):
+        return _make_result("video/x-matroska")
 
     # RIFF container — check subtype at bytes 8-11
     if data[:4] == b"RIFF" and len(data) >= 12:
