@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **65 MIME types** across binary and text
+chardet identifies **87 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -32,8 +32,16 @@ identified them, or default to ``text/plain``.
      - Magic (41 52 52 4f 57 31)
    * - ``application/vnd.apache.parquet``
      - Magic (50 41 52 31)
+   * - ``application/vnd.debian.binary-package``
+     - Magic (!<arch>, first member debian-binary)
+   * - ``application/vnd.hdfgroup.hdf5``
+     - Magic (89 48 44 46)
    * - ``application/vnd.microsoft.portable-executable``
      - Magic (4d 5a)
+   * - ``application/vnd.ms-asf``
+     - Magic (30 26 b2 75 8e 66 cf 11)
+   * - ``application/vnd.ms-cab-compressed``
+     - Magic (4d 53 43 46)
    * - ``application/vnd.oasis.opendocument.graphics``
      - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.presentation``
@@ -50,16 +58,38 @@ identified them, or default to ``text/plain``.
      - ZIP entry (word/)
    * - ``application/vnd.rar``
      - Magic (52 61 72 21)
+   * - ``application/vnd.tcpdump.pcap``
+     - Magic (d4 c3 b2 a1)
    * - ``application/wasm``
      - Magic (00 61 73 6d)
    * - ``application/x-7z-compressed``
      - Magic (37 7a bc af 27 1c)
+   * - ``application/x-archive``
+     - Magic (!<arch>)
+   * - ``application/x-bplist``
+     - Magic (bplist00)
    * - ``application/x-bzip2``
      - Magic (42 5a 68)
    * - ``application/x-elf``
      - Magic (7f 45 4c 46)
+   * - ``application/x-gettext-translation``
+     - Magic (de 12 04 95)
+   * - ``application/x-gguf``
+     - Magic (47 47 55 46)
+   * - ``application/x-lz4``
+     - Magic (04 22 4d 18)
    * - ``application/x-mach-binary``
      - Magic (fe ed fa ce/cf)
+   * - ``application/x-nib``
+     - Magic (NIBArchive)
+   * - ``application/x-numpy-data``
+     - Magic (93 4e 55 4d 50 59)
+   * - ``application/x-ole-storage``
+     - Magic (d0 cf 11 e0 a1 b1 1a e1)
+   * - ``application/x-pcapng``
+     - Magic (0a 0d 0d 0a, byte-order mark at offset 8)
+   * - ``application/x-rpm``
+     - Magic (ed ab ee db)
    * - ``application/x-sqlite3``
      - Magic (53 51 4c 69 74 65)
    * - ``application/x-tar``
@@ -86,6 +116,8 @@ identified them, or default to ``text/plain``.
      - Magic (4f 67 67 53)
    * - ``audio/wav``
      - RIFF subtype (WAVE)
+   * - ``font/collection``
+     - Magic (74 74 63 66)
    * - ``font/otf``
      - Magic (4f 54 54 4f)
    * - ``font/ttf``
@@ -104,8 +136,14 @@ identified them, or default to ``text/plain``.
      - ftyp brand (heic)
    * - ``image/heif``
      - ftyp brand (mif1)
+   * - ``image/jp2``
+     - JPEG 2000 signature box
    * - ``image/jpeg``
      - Magic (ff d8 ff)
+   * - ``image/jpm``
+     - JPEG 2000 ftyp brand (jpm)
+   * - ``image/jpx``
+     - JPEG 2000 ftyp brand (jpx)
    * - ``image/jxl``
      - Magic (00 00 00 0c 4a 58 4c 20)
    * - ``image/png``
@@ -120,6 +158,8 @@ identified them, or default to ``text/plain``.
      - Magic (00 00 01 00)
    * - ``image/webp``
      - RIFF subtype (WEBP)
+   * - ``image/x-icns``
+     - Magic (69 63 6e 73)
    * - ``text/css``
      - Markup charset (CSS ``@charset`` rule)
    * - ``text/html``
@@ -130,6 +170,8 @@ identified them, or default to ``text/plain``.
      - Markup charset (PEP 263 declaration)
    * - ``text/xml``
      - Markup charset (XML declaration)
+   * - ``video/mj2``
+     - JPEG 2000 ftyp brand (mjp2)
    * - ``video/mp4``
      - ftyp brand (isom)
    * - ``video/ogg``
@@ -138,6 +180,8 @@ identified them, or default to ``text/plain``.
      - ftyp brand (qt)
    * - ``video/webm``
      - Magic (1a 45 df a3)
+   * - ``video/x-flv``
+     - Magic (46 4c 56 01)
    * - ``video/x-matroska``
      - EBML DocType (matroska)
    * - ``video/x-msvideo``

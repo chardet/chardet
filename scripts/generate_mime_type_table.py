@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from chardet.pipeline.magic import detect_magic
 
+# The JPEG 2000 signature box, and the start of the ftyp box up to its brand.
+_JPEG2000 = b"\x00\x00\x00\x0cjP  \r\n\x87\n\x00\x00\x00\x14ftyp"
+
 # (test_data, expected_mime, description, category)
 # Each entry is minimal data that triggers the corresponding detection path.
 _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
@@ -47,6 +50,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     (b"\xff\x0a" + b"\x00" * 8, "Magic (ff 0a)", "Images"),
     (b"\x00\x00\x01\x00" + b"\x00" * 8, "Magic (00 00 01 00)", "Images"),
+    (b"icns" + b"\x00" * 8, "Magic (69 63 6e 73)", "Images"),
+    (_JPEG2000 + b"jp2 ", "JPEG 2000 signature box", "Images"),
+    (_JPEG2000 + b"jpx ", "JPEG 2000 ftyp brand (jpx)", "Images"),
+    (_JPEG2000 + b"jpm ", "JPEG 2000 ftyp brand (jpm)", "Images"),
+    (_JPEG2000 + b"mjp2", "JPEG 2000 ftyp brand (mjp2)", "Video"),
     # Magic numbers - Audio/Video
     (b"ID3" + b"\x00" * 10, "Magic (49 44 33)", "Audio"),
     (b"MThd" + b"\x00" * 10, "Magic (4d 54 68 64)", "Audio"),
@@ -58,6 +66,12 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     (b"fLaC" + b"\x00" * 10, "Magic (66 4c 61 43)", "Audio"),
     (b"\x1a\x45\xdf\xa3" + b"\x00" * 8, "Magic (1a 45 df a3)", "Video"),
+    (b"FLV\x01" + b"\x00" * 8, "Magic (46 4c 56 01)", "Video"),
+    (
+        bytes.fromhex("3026b2758e66cf11a6d900aa0062ce6c"),
+        "Magic (30 26 b2 75 8e 66 cf 11)",
+        "Video",
+    ),
     # Magic numbers - Archives
     (b"PK\x03\x04" + b"\x00" * 26, "Magic (50 4b 03 04)", "Archives & Containers"),
     (b"\x1f\x8b" + b"\x00" * 10, "Magic (1f 8b)", "Archives & Containers"),
@@ -74,6 +88,19 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     (b"Rar!\x1a\x07\x00" + b"\x00" * 8, "Magic (52 61 72 21)", "Archives & Containers"),
     (b"\x28\xb5\x2f\xfd" + b"\x00" * 8, "Magic (28 b5 2f fd)", "Archives & Containers"),
+    (b"\x04\x22\x4d\x18" + b"\x00" * 8, "Magic (04 22 4d 18)", "Archives & Containers"),
+    (b"MSCF" + b"\x00" * 8, "Magic (4d 53 43 46)", "Archives & Containers"),
+    (b"!<arch>\n" + b"\x00" * 8, "Magic (!<arch>)", "Archives & Containers"),
+    (
+        b"!<arch>\ndebian-binary",
+        "Magic (!<arch>, first member debian-binary)",
+        "Archives & Containers",
+    ),
+    (
+        b"\xed\xab\xee\xdb\x03" + b"\x00" * 8,
+        "Magic (ed ab ee db)",
+        "Archives & Containers",
+    ),
     (
         b"\x00" * 257 + b"ustar\x00" + b"\x00" * 8,
         "ustar at offset 257",
@@ -89,6 +116,23 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"ARROW1" + b"\x00" * 8, "Magic (41 52 52 4f 57 31)", "Documents & Data"),
     (b"PAR1" + b"\x00" * 8, "Magic (50 41 52 31)", "Documents & Data"),
     (b"\x00asm" + b"\x00" * 8, "Magic (00 61 73 6d)", "Documents & Data"),
+    (
+        b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
+        "Magic (d0 cf 11 e0 a1 b1 1a e1)",
+        "Documents & Data",
+    ),
+    (b"bplist00", "Magic (bplist00)", "Documents & Data"),
+    (b"\xde\x12\x04\x95" + b"\x00" * 8, "Magic (de 12 04 95)", "Documents & Data"),
+    (b"NIBArchive\x01\x00\x00\x00", "Magic (NIBArchive)", "Documents & Data"),
+    (b"\x89HDF\r\n\x1a\n", "Magic (89 48 44 46)", "Documents & Data"),
+    (b"\x93NUMPY", "Magic (93 4e 55 4d 50 59)", "Documents & Data"),
+    (b"GGUF" + b"\x00" * 8, "Magic (47 47 55 46)", "Documents & Data"),
+    (b"\xd4\xc3\xb2\xa1\x02\x00\x04\x00", "Magic (d4 c3 b2 a1)", "Documents & Data"),
+    (
+        b"\n\r\r\n\x1c\x00\x00\x00\x4d\x3c\x2b\x1a",
+        "Magic (0a 0d 0d 0a, byte-order mark at offset 8)",
+        "Documents & Data",
+    ),
     # Magic numbers - Executables
     (b"dex\n" + b"\x00" * 8, "Magic (64 65 78 0a)", "Executables & Bytecode"),
     (b"\x7fELF" + b"\x00" * 8, "Magic (7f 45 4c 46)", "Executables & Bytecode"),
@@ -112,6 +156,7 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"wOFF" + b"\x00" * 8, "Magic (77 4f 46 46)", "Fonts"),
     (b"wOF2" + b"\x00" * 8, "Magic (77 4f 46 32)", "Fonts"),
     (b"OTTO" + b"\x00" * 8, "Magic (4f 54 54 4f)", "Fonts"),
+    (b"ttcf" + b"\x00" * 8, "Magic (74 74 63 66)", "Fonts"),
     (b"\x00\x01\x00\x00" + b"\x00" * 8, "Magic (00 01 00 00)", "Fonts"),
 ]
 

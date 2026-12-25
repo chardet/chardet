@@ -100,7 +100,7 @@ The measured differences:
   charset-normalizer's 54.8%.
 - **Binary files and MIME types:** both detectors decline binary input
   (``encoding=None``), but chardet also identifies *what* the file is:
-  every result carries a ``mime_type``, matched against 40+ magic-number
+  every result carries a ``mime_type``, matched against 80+ magic-number
   signatures for images, audio/video, archives, documents, executables,
   and fonts, plus ``text/html``, ``text/xml``, ``text/css``, and
   ``text/x-python`` for markup (see :doc:`supported-mime-types`).  charset-normalizer offers

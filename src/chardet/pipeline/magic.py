@@ -36,12 +36,19 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
         b"\x00\x00\x01\x00",
         "image/vnd.microsoft.icon",
     ),  # ICO (not TTF — TTF is \x00\x01\x00\x00)
+    (b"icns", "image/x-icns"),
     # Audio/Video
     (b"ID3", "audio/mpeg"),
     (b"MThd", "audio/midi"),
     (b"OggS", "audio/ogg"),
     (b"fLaC", "audio/flac"),
     (b"\x1a\x45\xdf\xa3", "video/webm"),
+    (b"FLV\x01", "video/x-flv"),
+    # ASF, the container for WMV and WMA: the GUID of its header object
+    (
+        b"\x30\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa\x00\x62\xce\x6c",
+        "application/vnd.ms-asf",
+    ),
     # Archives (ZIP handled separately below for subtype detection)
     (b"\x1f\x8b", "application/gzip"),
     (b"BZh", "application/x-bzip2"),
@@ -53,12 +60,40 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # An empty ZIP starts at its end-of-central-directory record: no local
     # file header exists for the subtype scan below to find.
     (b"PK\x05\x06", "application/zip"),
+    (b"\x04\x22\x4d\x18", "application/x-lz4"),
+    # Cabinet: the reserved field after the letters is always zero
+    (b"MSCF\x00\x00\x00\x00", "application/vnd.ms-cab-compressed"),
+    # A Debian package is an ar archive whose first member is "debian-binary"
+    (b"!<arch>\ndebian-binary", "application/vnd.debian.binary-package"),
+    (b"!<arch>\n", "application/x-archive"),
+    # RPM: the file format version, 3 or 4, follows the signature
+    (b"\xed\xab\xee\xdb\x03", "application/x-rpm"),
+    (b"\xed\xab\xee\xdb\x04", "application/x-rpm"),
     # Documents / Data
     (b"%PDF-", "application/pdf"),
     (b"SQLite format 3\x00", "application/x-sqlite3"),
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
     (b"\x00asm", "application/wasm"),
+    # OLE2 compound file: .doc, .xls, .ppt, .msg, .msi
+    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/x-ole-storage"),
+    (b"bplist00", "application/x-bplist"),
+    # Compiled gettext catalog (.mo), little-endian and big-endian
+    (b"\xde\x12\x04\x95", "application/x-gettext-translation"),
+    (b"\x95\x04\x12\xde", "application/x-gettext-translation"),
+    # Compiled Interface Builder file: the letters also start ordinary text,
+    # so the version number after them, always 1, has to match too
+    (b"NIBArchive\x01\x00\x00\x00", "application/x-nib"),
+    (b"\x89HDF\r\n\x1a\n", "application/vnd.hdfgroup.hdf5"),
+    (b"\x93NUMPY", "application/x-numpy-data"),
+    (b"GGUF", "application/x-gguf"),
+    # pcap, with microsecond and then nanosecond timestamps.  The first four
+    # bytes can be text too (a1 b2 c3 d4 is a bracket and a Hangul syllable in
+    # EUC-KR), so the major version, 2, has to match as well.
+    (b"\xd4\xc3\xb2\xa1\x02\x00", "application/vnd.tcpdump.pcap"),
+    (b"\xa1\xb2\xc3\xd4\x00\x02", "application/vnd.tcpdump.pcap"),
+    (b"\x4d\x3c\xb2\xa1\x02\x00", "application/vnd.tcpdump.pcap"),
+    (b"\xa1\xb2\x3c\x4d\x00\x02", "application/vnd.tcpdump.pcap"),
     # Executables / Bytecode (cafebabe handled separately — shared by Java
     # class files and Mach-O fat binaries, disambiguated by bytes 4-7)
     (b"dex\n", "application/vnd.android.dex"),
@@ -72,6 +107,7 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"wOFF", "font/woff"),
     (b"wOF2", "font/woff2"),
     (b"OTTO", "font/otf"),
+    (b"ttcf", "font/collection"),
     (b"\x00\x01\x00\x00", "font/ttf"),
 )
 
@@ -122,6 +158,22 @@ _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
 _EBML_SIGNATURE = b"\x1a\x45\xdf\xa3"
 _MATROSKA_DOCTYPE = b"\x42\x82\x88matroska"
 _EBML_HEADER_SCAN = 64
+
+# The JPEG 2000 family shares one signature box.  The ftyp box after it
+# names the format in its brand, at offset 20.
+_JPEG2000_SIGNATURE = b"\x00\x00\x00\x0cjP  \r\n\x87\n"
+_JPEG2000_BRAND_OFFSET = 20
+_JPEG2000_BRANDS: dict[bytes, str] = {
+    b"jpx ": "image/jpx",
+    b"jpm ": "image/jpm",
+    b"mjp2": "video/mj2",
+}
+
+# pcapng opens with four line-ending bytes, which text can do too.  The
+# byte-order mark at offset 8 settles it.
+_PCAPNG_SIGNATURE = b"\n\r\r\n"
+_PCAPNG_BYTE_ORDER_OFFSET = 8
+_PCAPNG_BYTE_ORDERS: tuple[bytes, ...] = (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4d")
 
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
@@ -437,6 +489,17 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         if nfat_arch <= _CAFEBABE_MAX_FAT_ARCHES:
             return _make_result("application/x-mach-binary")
         return _make_result("application/java-vm")
+
+    # JPEG 2000 family — the ftyp brand tells the formats apart
+    if data.startswith(_JPEG2000_SIGNATURE):
+        brand = data[_JPEG2000_BRAND_OFFSET : _JPEG2000_BRAND_OFFSET + 4]
+        return _make_result(_JPEG2000_BRANDS.get(brand, "image/jp2"))
+
+    # pcapng — the first block's type and byte-order mark
+    if data.startswith(_PCAPNG_SIGNATURE) and data.startswith(
+        _PCAPNG_BYTE_ORDERS, _PCAPNG_BYTE_ORDER_OFFSET
+    ):
+        return _make_result("application/x-pcapng")
 
     # Fixed-offset magic numbers (all at offset 0)
     for prefix, mime in _MAGIC_NUMBERS:
