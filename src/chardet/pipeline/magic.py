@@ -19,6 +19,9 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"GIF89a", "image/gif"),
     (b"MM\x00\x2a", "image/tiff"),
     (b"II\x2a\x00", "image/tiff"),
+    # BigTIFF carries version 43 in place of classic TIFF's 42
+    (b"MM\x00\x2b", "image/tiff"),
+    (b"II\x2b\x00", "image/tiff"),
     (b"8BPS", "image/vnd.adobe.photoshop"),
     (b"qoif", "image/qoi"),
     (b"\xff\xd8\xff", "image/jpeg"),

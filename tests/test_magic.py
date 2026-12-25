@@ -48,6 +48,10 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"BM" + b"\x00" * 12 + b"\x30\x00\x00\x00", "image/bmp"),
         (b"MM\x00\x2a" + b"\x00" * 8, "image/tiff"),
         (b"II\x2a\x00" + b"\x00" * 8, "image/tiff"),
+        # BigTIFF: version 43, then the 8-byte offset size, two reserved
+        # zero bytes, and the 8-byte offset of the first IFD
+        (b"MM\x00\x2b\x00\x08\x00\x00" + b"\x00" * 7 + b"\x10", "image/tiff"),
+        (b"II\x2b\x00\x08\x00\x00\x00\x10" + b"\x00" * 7, "image/tiff"),
         (b"8BPS" + b"\x00" * 8, "image/vnd.adobe.photoshop"),
         (b"qoif" + b"\x00" * 8, "image/qoi"),
         (b"\x00\x00\x01\x00" + b"\x00" * 8, "image/vnd.microsoft.icon"),
