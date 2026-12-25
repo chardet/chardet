@@ -4,15 +4,15 @@ Performance
 Benchmarked against 3,137 test files from the
 `chardet test suite <https://github.com/chardet/test-data>`_. All
 detectors evaluated with the same equivalence rules. Numbers below are
-CPython 3.14 unless noted. Rows labeled 7.7.1.dev were measured on the
-development branch after 7.7.0 (``7.7.1.dev42``), so they describe the
-code and models that the next release will ship; `Large Inputs`_ holds
-the 7.7.0 release measurements.
+CPython 3.14 unless noted. The chardet 7.8.0, charset-normalizer, and
+cchardet rows were measured for this release; the rows for older chardet
+releases are from November 2026. Timing 7.7.0 again alongside 7.8.0 gave
+a figure within 2% of November's.
 
 .. note::
 
-   Every number on this page was measured on an **Apple M4 Max (macOS
-   26, 14 cores)**, and every table but `Large Inputs`_ uses the
+   Every number on this page was measured on an **Apple M4 Max (14
+   cores)**, and every table but `Large Inputs`_ uses the
    3,137-file test suite. Each detector is timed on its own, one after
    another. Earlier editions timed several at once, which made each
    about 13% slower than timing it alone, and a detector whose result
@@ -52,22 +52,22 @@ Accuracy
      - Correct
      - Accuracy
      - Speed
-   * - **chardet 7.7.1.dev (mypyc)**
+   * - **chardet 7.8.0 (mypyc)**
      - **3128/3137**
      - **99.7%**
-     - **4,160 files/s**
+     - **4,183 files/s**
    * - chardet 6.0.0
      - 2551/3137
      - 81.3%
      - 9 files/s
-   * - charset-normalizer 3.5.2 (mypyc)
-     - 2689/3137
-     - 85.7%
-     - 2,761 files/s
+   * - charset-normalizer 3.5.3 (mypyc)
+     - 2691/3137
+     - 85.8%
+     - 4,256 files/s
    * - cchardet 3.2.0
      - 1877/3137
      - 59.8%
-     - 4,560 files/s
+     - 4,553 files/s
 
 The suite's 8 binary files count as correct for any detector that
 declines them (``encoding=None``).  chardet additionally identifies
@@ -77,8 +77,8 @@ That is a capability rather than an accuracy difference, so it appears
 nowhere else in these tables; see :doc:`supported-mime-types`.
 
 chardet leads all detectors on accuracy: **+18.4pp** vs chardet 6.0.0,
-**+14.0pp** vs charset-normalizer 3.5.2, and **+39.9pp** vs cchardet 3.2.0.
-cchardet has about 10% higher aggregate throughput and the lowest
+**+13.9pp** vs charset-normalizer 3.5.3, and **+39.9pp** vs cchardet 3.2.0.
+cchardet has about 9% higher aggregate throughput and the lowest
 median, and it detects 39.9pp fewer files correctly.
 
 One capability difference is big enough to move that headline: 144 of
@@ -87,9 +87,9 @@ documents as out of scope for detection (utf-7 sits in its
 supported-encodings inventory, but is only identified when a signature
 announces it --- the four *signed* utf-7 files in the suite it does
 detect).  chardet detects all 144; charset-normalizer detects none of
-them.  Scored without those files, charset-normalizer reaches 89.8%
-(2689/2993) while chardet stays at 99.7% (2984/2993), so the +14.0pp
-lead reads as +9.9pp for anyone who takes BOM-less utf-7 off the
+them.  Scored without those files, charset-normalizer reaches 89.9%
+(2691/2993) while chardet stays at 99.7% (2984/2993), so the +13.9pp
+lead reads as +9.8pp for anyone who takes BOM-less utf-7 off the
 table.
 
 Strict (Exact-Match) Scoring
@@ -108,12 +108,12 @@ ours. Both conventions, on the same files:
      - Lenient
      - Strict
      - Concession
-   * - **chardet 7.7.1.dev (mypyc)**
+   * - **chardet 7.8.0 (mypyc)**
      - **99.7%**
      - **88.2%**
      - +11.5pp
-   * - charset-normalizer 3.5.2 (mypyc)
-     - 85.7%
+   * - charset-normalizer 3.5.3 (mypyc)
+     - 85.8%
      - 78.4%
      - +7.4pp
    * - cchardet 3.2.0
@@ -123,8 +123,8 @@ ours. Both conventions, on the same files:
 
 "Concession" is the share of files a detector wins only under lenient
 rules. **chardet benefits from lenient scoring more than the others
-do** --- 360 files, against charset-normalizer's 231. Our lead survives
-the stricter convention but narrows from +14.0pp to +9.9pp.
+do** --- 360 files, against charset-normalizer's 233. Our lead survives
+the stricter convention but narrows from +13.9pp to +9.9pp.
 
 The largest groups are a subset reported under its Windows code page
 (56 ``iso-8859-1`` -> ``windows-1252``, 40 ``iso-8859-9`` ->
@@ -175,27 +175,27 @@ Speed
      - p90
      - p95
      - p99
-   * - **chardet 7.7.1.dev (mypyc)**
-     - **4,160**
-     - **0.24ms**
-     - **0.13ms**
-     - **0.47ms**
-     - **0.66ms**
-     - **1.72ms**
+   * - **chardet 7.8.0 (mypyc)**
+     - 4,183
+     - 0.24ms
+     - 0.13ms
+     - 0.47ms
+     - **0.65ms**
+     - 1.65ms
    * - cchardet 3.2.0
-     - 4,560
-     - 0.22ms
-     - 0.04ms
+     - **4,553**
+     - **0.22ms**
+     - **0.04ms**
      - 0.63ms
      - 0.93ms
-     - 1.88ms
-   * - charset-normalizer 3.5.2 (mypyc)
-     - 2,761
-     - 0.36ms
-     - 0.25ms
-     - 0.78ms
-     - 1.19ms
-     - 2.11ms
+     - 1.87ms
+   * - charset-normalizer 3.5.3 (mypyc)
+     - 4,256
+     - 0.23ms
+     - 0.16ms
+     - 0.47ms
+     - 0.73ms
+     - **1.25ms**
    * - chardet 6.0.0
      - 9
      - 105.34ms
@@ -213,26 +213,30 @@ percent with machine temperature. A ratio derived from this table's
 cells instead would inherit that drift on top of the spread, which is
 why earlier editions of this page quoted anywhere from 279x to 359x for
 earlier code. Treat it as a four-hundred-fold speedup, not as a
-three-significant-figure measurement.
+three-significant-figure measurement. The five rounds are from November;
+chardet's mean has not changed since.
 
-Against charset-normalizer 3.5.2, chardet leads at every percentile in
-the table: **1.5x on aggregate throughput** (4,160 vs 2,761 files/s),
-**1.9x at the median** (0.13ms vs 0.25ms), 1.7x at p90, 1.8x at p95,
-and 1.2x at p99 (1.72ms vs 2.11ms), with a worst case 4.1x lower (7.1ms
-vs 29.5ms). The one place charset-normalizer still leads is the legacy
-CJK tail; see `Latency by Script Family`_.
+chardet and charset-normalizer 3.5.3 are level on total time. In seven
+interleaved rounds charset-normalizer took between 0.98 and 1.00 times
+as long as chardet. chardet has the lower median (0.13ms vs 0.16ms) and
+p95 (0.65ms vs 0.73ms), the two tie at p90, and charset-normalizer has
+the lower p99 (1.25ms vs 1.65ms). chardet's worst case is 4.1x lower
+(7.1ms vs 29.3ms). Earlier editions of this page said chardet was 1.5x
+faster. That was true of charset-normalizer 3.5.2, and in the same seven
+rounds it still is; 3.5.3 closed the gap.
 
-cchardet 3.2.0 has about 10% higher aggregate throughput (4,560 vs
-4,160 files/s) and much the lower median (0.04ms vs 0.13ms); chardet
-has the better tail from p90 up (p99 1.72ms vs 1.88ms) and a worst case
-3.1x lower (7.1ms vs 22.3ms). cchardet detects 39.9pp fewer
+cchardet 3.2.0 has about 9% higher aggregate throughput (4,553 vs
+4,183 files/s) and much the lower median (0.04ms vs 0.13ms); chardet
+has the better tail from p90 up (p99 1.65ms vs 1.87ms) and a worst case
+3.2x lower (7.1ms vs 22.5ms). cchardet detects 39.9pp fewer
 files correctly, and reports no language at all.
 
 Relative orderings can shift with microarchitecture, so the repo carries
 a manually-triggered ``benchmark-x86`` workflow that reruns the
 chardet/charset-normalizer comparison interleaved on a GitHub x86_64
-runner. The first run (Intel Xeon Platinum 8573C, three rounds within
-1%) shows the same ordering as this page through p95: chardet at
+runner. The figures we have from it (Intel Xeon Platinum 8573C, three
+rounds within 1%) are from August 2026, before the speedup in
+charset-normalizer 3.5.3: chardet at
 0.72ms mean, 0.26ms median, and 1.97ms p95 against charset-normalizer's
 0.79ms, 0.55ms, and 2.52ms. charset-normalizer's own CI, on its own
 corpus, reports the tail percentiles closer than that; corpus
@@ -258,45 +262,45 @@ Splitting the same measurements:
      - p95
      - p99
      - Max
-   * - **chardet 7.7.1.dev**
+   * - **chardet 7.8.0**
      - **CJK**
      - 230
-     - **0.14ms**
+     - **0.13ms**
      - 1.11ms
-     - 3.87ms
-     - 7.13ms
-   * - **chardet 7.7.1.dev**
+     - 3.78ms
+     - 7.07ms
+   * - **chardet 7.8.0**
      - **non-CJK**
      - 2,907
      - **0.13ms**
-     - **0.62ms**
-     - **1.54ms**
-     - **6.77ms**
-   * - charset-normalizer 3.5.2
+     - **0.63ms**
+     - 1.51ms
+     - **6.79ms**
+   * - charset-normalizer 3.5.3
      - CJK
      - 230
-     - 0.24ms
-     - 0.89ms
-     - 1.41ms
-     - 2.27ms
-   * - charset-normalizer 3.5.2
+     - 0.18ms
+     - **0.86ms**
+     - **1.46ms**
+     - **2.03ms**
+   * - charset-normalizer 3.5.3
      - non-CJK
      - 2,907
-     - 0.25ms
-     - 1.22ms
-     - 2.16ms
-     - 29.49ms
+     - 0.16ms
+     - 0.73ms
+     - **1.22ms**
+     - 29.26ms
 
-chardet leads on the median in both groups (0.14ms vs 0.24ms on CJK,
-0.13ms vs 0.25ms elsewhere) --- escape sequences and clear multi-byte
-structure resolve immediately --- and at every percentile outside CJK,
-which is 93% of the suite (0.62ms vs 1.22ms at p95, 1.54ms vs 2.16ms
-at p99). charset-normalizer owns the CJK tail from p95 up: 0.89ms vs
-1.11ms at p95, and 1.41ms against chardet's 3.87ms at p99.
+chardet has the lower median in both groups (0.13ms vs 0.18ms on CJK,
+0.13ms vs 0.16ms elsewhere), because escape sequences and clear
+multi-byte structure resolve immediately. Outside CJK, which is 93% of
+the suite, it also leads at p95 (0.63ms vs 0.73ms) and trails at p99
+(1.51ms vs 1.22ms). charset-normalizer owns the CJK tail from p95 up:
+0.86ms vs 1.11ms at p95, and 1.46ms against chardet's 3.78ms at p99.
 
-The stakes stay bounded in absolute terms --- chardet's slowest CJK
+The stakes stay bounded in absolute terms: chardet's slowest CJK
 file completes in under 8ms, and its worst case overall is 4.1x lower
-than charset-normalizer's (7.1ms vs 29.5ms).
+than charset-normalizer's (7.1ms vs 29.3ms).
 
 Percentiles over a mixed corpus are sensitive to how much CJK it
 contains: this suite is 7.3% CJK (230/3,137), so a CJK-heavier corpus
@@ -353,59 +357,59 @@ chunks, which is faster on that one column and blind on every other:
 
    * - Input
      - Size
-     - chardet 7.7.0 (mypyc)
-     - charset-normalizer 3.5.2
+     - chardet 7.8.0 (mypyc)
+     - charset-normalizer 3.5.3
    * - utf-8
      - 1 MiB
-     - 1.2ms
-     - **0.6ms**
+     - 1.0ms
+     - **0.4ms**
    * - utf-8
      - 32 MiB
-     - 25.8ms
-     - **9.1ms**
+     - 27.4ms
+     - **9.3ms**
    * - utf-8
      - 272 MiB
-     - 228.1ms
-     - **79.2ms**
+     - 232.1ms
+     - **78.4ms**
    * - cp1252
      - 1 MiB
-     - **12.2ms**
-     - 21.6ms :sup:`*`
+     - **9.0ms**
+     - 33.3ms :sup:`*`
    * - cp1252
      - 32 MiB
      - **31.8ms**
-     - 695.1ms :sup:`*`
+     - 921.2ms :sup:`*`
    * - cp1252
      - 272 MiB
-     - **205.4ms**
-     - 7,610.2ms :sup:`*`
+     - **207.4ms**
+     - 7,693.8ms :sup:`*`
    * - shift_jis
      - 1 MiB
-     - 10.5ms
+     - **7.8ms**
      - 10.6ms
    * - shift_jis
      - 32 MiB
-     - **68.5ms**
-     - 308.9ms
+     - **63.9ms**
+     - 331.0ms
    * - shift_jis
      - 272 MiB
-     - **501.3ms**
-     - 2,655.2ms
+     - **499.7ms**
+     - 2,698.3ms
    * - ascii (base64) :sup:`†`
      - 1 MiB
      - 1.8ms
      - **0.1ms**
    * - ascii (base64) :sup:`†`
      - 32 MiB
-     - 21.7ms
-     - **1.4ms**
+     - 22.0ms
+     - **1.5ms**
    * - ascii (base64) :sup:`†`
      - 272 MiB
-     - 176.1ms
-     - **12.0ms**
+     - 184.3ms
+     - **12.9ms**
 
-:sup:`*` misdetected: charset-normalizer returned ``johab`` at 1 and
-32 MiB and ``windows-1250`` at 272 MiB for French Windows-1252 text.
+:sup:`*` misdetected: charset-normalizer returned ``windows-1250`` at
+every size for French Windows-1252 text.
 
 :sup:`†` worst case, not a codec: ASCII text in line-wrapped base64, as
 in PEM certificates and MIME attachments. Every ``+`` looks like the
@@ -420,13 +424,13 @@ model quality.
 
 The columns split by what each detector has to prove. charset-normalizer
 wins wherever a cheap structural answer settles the file: about 3x on
-large valid UTF-8, and about 15x on base64, where chardet validates ASCII
+large valid UTF-8, and about 14x on base64, where chardet validates ASCII
 and scans for escape-shift evidence over the whole window while
 charset-normalizer samples chunks. Both are the sampling-versus-exactness
 trade, taken knowingly.
 
 Where the answer needs actual statistics --- legacy single-byte and
-legacy CJK, the encodings a detector exists for --- chardet is **4.5x to
+legacy CJK, the encodings a detector exists for --- chardet is **5x to
 37x faster** at 32 MiB and above, and charset-normalizer misidentifies
 the cp1252 buffers at every size. The asymmetry has one cause: sampling
 costs charset-normalizer its short-circuits, so it keeps probing
@@ -434,10 +438,11 @@ candidate encodings over chunks spread through a large buffer, while
 chardet's non-UTF-8 path drops to bounded evidence as soon as its
 C-speed exhaustive scans have ruled out the fast answers.
 
-The pure-Python wheel lands within 10% of the compiled one on these
-inputs (0.18s to 0.54s at 272 MiB): past the exhaustive scans and the
-winner's decode, what is left is bounded, so compilation moves the
-constant inside the window rather than the shape of the curve.
+At 272 MiB the pure-Python wheel lands within about 11% of the compiled
+one (0.18s to 0.56s): past the exhaustive scans and the winner's decode,
+what is left is bounded, so compilation saves a fixed amount per call.
+That amount is 16 to 57ms on the two legacy encodings, which is most of
+the time at 1 MiB and very little of it at 272 MiB.
 
 Reproduce with ``python scripts/benchmark_large_inputs.py`` (see its
 docstring for the compiled-wheel invocation).
@@ -454,27 +459,27 @@ Memory
      - Import Memory
      - Peak Memory
      - RSS
-   * - **chardet 7.7.1.dev**
-     - **8.2ms**
-     - **1.4 MiB** :sup:`*`
+   * - **chardet 7.8.0**
+     - 8.0ms
+     - 1.4 MiB :sup:`*`
      - **28.6 MiB**
-     - **161.7 MiB**
-   * - charset-normalizer 3.5.2
-     - 4.3ms
+     - **160.2 MiB**
+   * - charset-normalizer 3.5.3
+     - 3.9ms
      - 2.0 MiB
      - 71.0 MiB
-     - 254.7 MiB
+     - 255.3 MiB
    * - cchardet 3.2.0
-     - 1.7ms
-     - 503 KiB
+     - **1.9ms**
+     - **503 KiB**
      - 64.5 MiB
-     - 186.0 MiB
+     - 186.6 MiB
 
 :sup:`*` chardet 7.x loads its model tables lazily --- they are not
 read until the first ``detect()`` call, so ``import chardet`` costs
 about 1 MiB. The full model cost appears in Peak Memory instead.
 
-chardet uses **2.5x less peak memory** than charset-normalizer 3.5.2,
+chardet uses **2.5x less peak memory** than charset-normalizer 3.5.3,
 **2.3x less** than cchardet 3.2.0, and has the **lowest RSS of every
 detector measured**. Since 7.5.0 decompresses its models incrementally,
 its 28.6 MiB peak is the smallest on the table. (cchardet 2.2.1 used to
@@ -512,18 +517,18 @@ concurrent detection cost".
      - p90
      - p95
      - p99
-   * - **chardet 7.7.1.dev**
-     - **517 KiB**
-     - **545 KiB**
-     - **595 KiB**
-     - **645 KiB**
-     - **917 KiB**
-   * - charset-normalizer 3.5.2
-     - 133 KiB
-     - 58 KiB
-     - 187 KiB
-     - 282 KiB
-     - 784 KiB
+   * - **chardet 7.8.0**
+     - 517 KiB
+     - 545 KiB
+     - 595 KiB
+     - 645 KiB
+     - 917 KiB
+   * - charset-normalizer 3.5.3
+     - 131 KiB
+     - 57 KiB
+     - 184 KiB
+     - 279 KiB
+     - 788 KiB
    * - cchardet 3.2.0
      - 66 KiB
      - 9 KiB
@@ -532,10 +537,10 @@ concurrent detection cost".
      - 602 KiB
 
 **charset-normalizer and cchardet allocate less per call than chardet
-at typical sizes** --- 58 KiB and 9 KiB at the median against chardet's
+at typical sizes** --- 57 KiB and 9 KiB at the median against chardet's
 545 KiB. chardet's per-call cost is flat instead: it varies by 68% from
 median to p99 (545 -> 917 KiB), while charset-normalizer's grows 14x
-(58 -> 784 KiB) and cchardet's 68x (9 -> 602 KiB). Neither reaches
+(57 -> 788 KiB) and cchardet's 68x (9 -> 602 KiB). Neither reaches
 chardet's p99, though charset-normalizer comes within 15% of it. So
 chardet trades a higher floor for a predictable ceiling, which is the
 better shape for sizing a worker pool; the others are the better fit
@@ -563,12 +568,12 @@ Language Detection
    * - Detector
      - Correct
      - Accuracy
-   * - **chardet 7.7.1.dev**
+   * - **chardet 7.8.0**
      - **2913/3129**
      - **93.1%**
-   * - charset-normalizer 3.5.2
-     - 1713/3129
-     - 54.7%
+   * - charset-normalizer 3.5.3
+     - 1715/3129
+     - 54.8%
    * - chardet 6.0.0
      - 1210/3129
      - 38.7%
@@ -576,8 +581,8 @@ Language Detection
      - 0/3129
      - 0.0%
 
-chardet detects language with **93.1% accuracy** --- +38.4pp vs
-charset-normalizer 3.5.2 and +54.4pp vs chardet 6.0.0. cchardet 3.2.0 does
+chardet detects language with **93.1% accuracy** --- +38.3pp vs
+charset-normalizer 3.5.3 and +54.4pp vs chardet 6.0.0. cchardet 3.2.0 does
 not report language. The denominator excludes binary files, which have
 no language to detect.
 
@@ -610,16 +615,16 @@ the distinct Python codec, because the two decode differently.
      - Correct
      - Encoding Accuracy
      - Language Accuracy
-   * - **chardet 7.7.1.dev (mypyc)**
+   * - **chardet 7.8.0 (mypyc)**
      - **469/469**
      - **100.0%**
      - **94.8%**
-   * - charset-normalizer 3.5.2 (mypyc)
+   * - charset-normalizer 3.5.3 (mypyc)
      - 452/469
      - 96.4%
      - 86.8%
 
-chardet is **+3.6pp more accurate** than charset-normalizer 3.5.2 on
+chardet is **+3.6pp more accurate** than charset-normalizer 3.5.3 on
 charset-normalizer's own test data --- every file in the subset ---
 and **+8.0pp** on language detection.
 
@@ -670,68 +675,68 @@ Benchmarked with 3,137 files, ``encoding_era=ALL``:
      - 4 threads
      - 8 threads
    * - 3.13 (pure)
-     - 2,430ms
-     - 2,400ms
-     - 2,420ms
-     - 2,430ms
+     - 2,030ms
+     - 2,040ms
+     - 2,040ms
+     - 2,160ms
    * - 3.13 (compiled)
-     - 700ms
-     - 710ms
-     - 700ms
      - 720ms
+     - 740ms
+     - 740ms
+     - 760ms
    * - 3.13t (pure)
-     - 2,670ms
-     - 1,550ms (1.7x)
-     - 970ms (2.8x)
-     - 1,060ms (2.5x)
+     - 2,360ms
+     - 1,390ms (1.7x)
+     - 860ms (2.7x)
+     - 700ms (3.4x)
    * - 3.14 (pure)
-     - 2,290ms
-     - 2,300ms
-     - 2,310ms
-     - 2,320ms
+     - 2,040ms
+     - 2,130ms
+     - 2,130ms
+     - 2,050ms
    * - 3.14 (compiled)
-     - 770ms
+     - 760ms
      - 770ms
      - 780ms
-     - 790ms
+     - 770ms
    * - 3.14t (pure)
-     - 2,400ms
-     - 1,220ms (2.0x)
-     - 680ms (3.5x)
-     - 410ms (5.9x)
+     - 2,060ms
+     - 1,100ms (1.9x)
+     - 600ms (3.4x)
+     - 370ms (5.6x)
    * - **3.14t (compiled)**
-     - 880ms
-     - 500ms (1.8x)
-     - 330ms (2.7x)
-     - **310ms (2.8x)**
+     - 860ms
+     - 490ms (1.8x)
+     - 310ms (2.8x)
+     - 360ms (2.4x)
    * - 3.15 (pure)
-     - 2,320ms
-     - 2,330ms
-     - 2,330ms
-     - 2,340ms
+     - 2,060ms
+     - 2,050ms
+     - 2,040ms
+     - 2,050ms
    * - 3.15 (compiled)
+     - 760ms
      - 760ms
      - 770ms
      - 770ms
-     - 770ms
    * - 3.15t (pure)
-     - 2,690ms
-     - 1,370ms (2.0x)
-     - 770ms (3.5x)
-     - 470ms (5.7x)
+     - 2,310ms
+     - 1,230ms (1.9x)
+     - 670ms (3.4x)
+     - 400ms (5.8x)
    * - **3.15t (compiled)**
-     - 840ms
-     - 500ms (1.7x)
-     - 320ms (2.6x)
-     - 340ms (2.5x)
+     - 820ms
+     - 480ms (1.7x)
+     - **300ms (2.7x)**
+     - 350ms (2.3x)
 
-**3.14t compiled at 8 threads is the fastest configuration measured**
---- 310ms for the whole suite, about 10,000 files/s. Both free-threaded
-compiled builds reach 320--330ms at four threads, and past that the
-gain is small or negative; the suite is small enough that scheduling
-costs catch up with the remaining parallelism. The pure-Python build
-keeps scaling to eight threads, where 3.14t and 3.15t finish the suite
-in 410--470ms, faster than any single-threaded compiled run.
+**The free-threaded compiled builds at four threads are the fastest
+configurations measured**: 300ms on 3.15t and 310ms on 3.14t for the
+whole suite, about 10,000 files/s. Eight threads are slower than four
+there, because the suite is small enough that scheduling costs catch up
+with the remaining parallelism. The pure-Python build keeps scaling to
+eight threads, where 3.14t and 3.15t finish the suite in 370--400ms,
+faster than any single-threaded compiled run.
 
 Scaling here depends on the Cython kernel declaring itself safe without
 the GIL. An extension that does not is enough to make CPython re-enable
@@ -784,20 +789,20 @@ natively.
      - Files/s
      - Speedup
    * - Pure Python
-     - 1,352
+     - 1,548
      - baseline
    * - mypyc + Cython kernel
-     - 4,160
-     - **3.1x**
+     - 4,183
+     - **2.7x**
 
 Both rows are the CPython 3.14 measurements from the cross-version table
-below. The ratio is lower than the 4.5x of the previous edition because
-the interpreted build got faster, not because the compiled one got
-slower. Both builds gained, and the interpreted one gained more (771 to
-1,352 files/s, against 3,494 to 4,160): on CPython 3.12 and later its
-dot products and pruning bounds now go through ``math.sumprod``, and
-the validity and UTF-16/32 stages do less of their work in Python-level
-loops.
+below. The ratio was 4.5x before this release. It fell because the
+interpreted build got faster, not because the compiled one got slower.
+Both gained, and the interpreted one gained more (771 to 1,548 files/s,
+against 3,494 to 4,183): on CPython 3.12 and later its dot products and
+pruning bounds now go through ``math.sumprod``, on every version it
+counts byte pairs in C, and the validity and UTF-16/32 stages do less of
+their work in Python-level loops.
 
 Pure-Python wheels are always available for PyPy and platforms without
 prebuilt binaries, and cost nothing relative to earlier releases: the
@@ -815,7 +820,8 @@ before 7.0; compiled for 7.0+, matching what ``pip install chardet``
 delivers. Language column shows "---" for versions that did not support
 language detection.
 
-Every row was re-measured against the current suite and the current
+The rows through 7.7.0 were measured in November 2026 and the 7.8.0 row
+in December. Every row uses the current suite and the current
 scoring rules, so the table is **not** comparable to the same table in
 earlier editions of these docs, and the 7.x rows sit lower than the
 figures those releases were published with. The scoring rules no longer
@@ -944,11 +950,11 @@ and rules of its own release day, 7.7.0 scored 99.7% (3130/3138).
      - 96.2%
      - 3,509
      - 93.1%
-   * - **chardet 7.7.1.dev (compiled)**
-     - ---
+   * - **chardet 7.8.0 (compiled)**
+     - 2026-12
      - **3128/3137**
      - **99.7%**
-     - **4,160**
+     - **4,183**
      - **93.1%**
 
 chardet 3.0.1--3.0.4 had identical accuracy and speed; only 3.0.4 is
@@ -962,7 +968,7 @@ chardet 3.0.0 crashed on Python 3.14 and is omitted.
 Performance Across Python Versions
 -----------------------------------
 
-Benchmarked chardet 7.7.1.dev across all supported Python versions
+Benchmarked chardet 7.8.0 across all supported Python versions
 (macOS aarch64, 3,137 files, ``encoding_era=ALL``). CPython versions
 install compiled wheels automatically; PyPy receives the pure-Python
 wheel. Encoding accuracy is identical on every interpreter and both
@@ -985,84 +991,84 @@ speed varies.
      - p95
    * - CPython 3.10
      - mypyc
-     - 869ms
-     - 3,610
+     - 871ms
+     - 3,602
      - 0.28ms
-     - 0.19ms
+     - 0.20ms
      - 0.48ms
      - 0.64ms
    * - CPython 3.10
      - pure
-     - 4,363ms
-     - 719
-     - 1.39ms
-     - 0.60ms
-     - 3.40ms
-     - 4.80ms
+     - 3,900ms
+     - 804
+     - 1.24ms
+     - 0.51ms
+     - 3.13ms
+     - 4.23ms
    * - CPython 3.11
      - mypyc
-     - 877ms
-     - 3,577
+     - 887ms
+     - 3,537
      - 0.28ms
-     - 0.19ms
+     - 0.20ms
      - 0.48ms
      - 0.65ms
    * - CPython 3.11
      - pure
-     - 3,704ms
-     - 847
-     - 1.18ms
-     - 0.51ms
-     - 2.91ms
-     - 4.00ms
+     - 3,416ms
+     - 918
+     - 1.09ms
+     - 0.47ms
+     - 2.72ms
+     - 3.64ms
    * - CPython 3.12
      - mypyc
-     - 708ms
-     - 4,431
-     - 0.23ms
+     - 705ms
+     - 4,450
+     - 0.22ms
      - 0.13ms
      - 0.42ms
      - 0.60ms
    * - CPython 3.12
      - pure
-     - 2,249ms
-     - 1,395
-     - 0.72ms
-     - 0.34ms
-     - 1.54ms
-     - 2.38ms
+     - 1,933ms
+     - 1,623
+     - 0.62ms
+     - 0.28ms
+     - 1.38ms
+     - 1.95ms
    * - **CPython 3.13**
      - **mypyc**
-     - **691ms**
-     - **4,540**
+     - **697ms**
+     - **4,501**
      - **0.22ms**
      - **0.13ms**
-     - **0.42ms**
+     - **0.43ms**
      - **0.61ms**
    * - CPython 3.13
      - pure
-     - 2,422ms
-     - 1,295
-     - 0.77ms
-     - 0.36ms
-     - 1.62ms
-     - 2.56ms
+     - 2,016ms
+     - 1,556
+     - 0.64ms
+     - 0.29ms
+     - 1.41ms
+     - 2.07ms
    * - CPython 3.14
      - mypyc
-     - 754ms
-     - 4,160
+     - 750ms
+     - 4,183
      - 0.24ms
      - 0.13ms
      - 0.47ms
-     - 0.66ms
+     - 0.65ms
    * - CPython 3.14
      - pure
-     - 2,321ms
-     - 1,352
-     - 0.74ms
-     - 0.34ms
-     - 1.64ms
-     - 2.50ms
+     - 2,027ms
+     - 1,548
+     - 0.65ms
+     - 0.29ms
+     - 1.48ms
+     - 2.10ms
    * - CPython 3.15
      - mypyc
      - 744ms
@@ -1070,48 +1076,46 @@ speed varies.
      - 0.24ms
      - 0.13ms
      - 0.47ms
-     - 0.66ms
+     - 0.65ms
    * - CPython 3.15
      - pure
-     - 2,348ms
-     - 1,336
-     - 0.75ms
-     - 0.36ms
-     - 1.62ms
-     - 2.50ms
+     - 2,047ms
+     - 1,532
+     - 0.65ms
+     - 0.30ms
+     - 1.45ms
+     - 2.10ms
    * - PyPy 3.10
      - pure
-     - 2,024ms
-     - 1,550
+     - 2,039ms
+     - 1,538
      - 0.65ms
-     - 0.19ms
-     - 1.25ms
-     - 2.15ms
+     - 0.20ms
+     - 1.28ms
+     - 2.09ms
    * - PyPy 3.11
      - pure
-     - 1,965ms
-     - 1,596
+     - 1,961ms
+     - 1,600
      - 0.63ms
-     - 0.18ms
-     - 1.23ms
-     - 2.07ms
+     - 0.20ms
+     - 1.17ms
+     - 2.01ms
 
-**CPython 3.13 compiled is the fastest combination** at 4,540 files/s,
-with 3.12 about 2% behind, 3.15 7% behind, and 3.14 8% behind.
-Compilation is worth 3.1--3.5x on CPython 3.12 and later, and 4.2--5.0x
+**CPython 3.13 compiled is the fastest combination** at 4,501 files/s,
+with 3.12 about 1% behind, 3.15 6% behind, and 3.14 7% behind.
+Compilation is worth 2.7--2.9x on CPython 3.12 and later, and 3.9--4.5x
 on 3.10 and 3.11. The split is ``math.sumprod``: the interpreted build
-scores through it where it exists, which is 3.12 onward, and that alone
-puts interpreted 3.12--3.15 at 1,295--1,395 files/s against 719--847 on
-the two older versions.
+scores through it where it exists, which is 3.12 onward, and that puts
+interpreted 3.12--3.15 at 1,532--1,623 files/s against 804--918 on the
+two older versions.
 
-CPython 3.15 (3.15.0rc1) needs no changes: both compilers build against
-it and accuracy is identical.
+CPython 3.15 (3.15.0rc1) needs no changes: both compilers build against it and
+accuracy is identical.
 
-PyPy is the fastest way to run the pure-Python wheel: 1,550--1,596
-files/s, ahead of every interpreted CPython, with a median of
-0.18--0.19ms that sits beside compiled CPython's 0.13--0.19ms. The JIT
-wins on ordinary files and gives some of it back on rare and large
-ones, where it never warms up: PyPy's p99 is 7.3--7.5ms against compiled
-CPython's 1.5--1.7ms and interpreted CPython 3.12+'s 5.6--5.8ms. The
-previous edition measured PyPy at 319--339 files/s with a p99 of
-72--77ms, so that tail is about a tenth of what it was.
+PyPy runs the pure-Python wheel about as fast as interpreted CPython
+3.12 and later: 1,538--1,600 files/s against 1,532--1,623. Its median is
+lower (0.20ms against 0.28--0.30ms), because the JIT does well on
+ordinary files. It gives that back on rare and large ones, where it
+never warms up: PyPy's p99 is 7.1--7.5ms, against 4.6--4.9ms for
+interpreted CPython 3.12+ and 1.4--1.7ms for compiled CPython.

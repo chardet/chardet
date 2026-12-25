@@ -13,6 +13,7 @@ import codecs
 import unicodedata
 
 from chardet.pipeline import ASCII_TEXT_BYTES, DETERMINISTIC_CONFIDENCE, DetectionResult
+from chardet.pipeline.utf8 import scan_utf8
 
 # How many bytes to sample for pattern analysis
 _SAMPLE_SIZE = 4096
@@ -54,10 +55,18 @@ _QUALITY_TIE_MARGIN = 0.05
 # considered text rather than binary data.
 _MIN_PRINTABLE_FRACTION = 0.7
 
+# ASCII characters that settle the byte order when only one reading has them:
+# whitespace, and the punctuation whose byte-swapped twin is rare in real text
+# (``,`` is U+2C00, ``=`` is U+3D00).  Digits and brackets are left out because
+# theirs are not: ``0`` is U+3000 IDEOGRAPHIC SPACE, and ``}`` is U+7D00, the
+# second character of the Japanese word for "century".
+_BYTE_ORDER_MARKERS: frozenset[str] = frozenset(" \t\n\r!\"'(),-./:;<=>?")
+
 # Maximum null fraction (in the candidate null-byte position) below which
 # the data is checked for a null-separator pattern.  If the null fraction
-# is below this AND all non-null bytes are printable ASCII, the candidate
-# is rejected as a null-separator false positive rather than real UTF-16.
+# is below this AND the bytes read as null-separated ASCII or UTF-8 text, the
+# candidate is rejected as a null-separator false positive rather than real
+# UTF-16.
 #
 # When every non-null byte is printable ASCII, the two readings are easy
 # to tell apart by how many code units carry a null.  UTF-16 text made of
@@ -77,7 +86,7 @@ _NULL_SEPARATOR_ALLOWED: bytes = b"\x00" + ASCII_TEXT_BYTES
 
 
 def _is_null_separator_pattern(data: bytes, null_frac: float) -> bool:
-    """Return True if the data looks like ASCII with null byte separators.
+    """Return True if the data looks like text with null byte separators.
 
     :param data: The raw byte sample to examine.
     :param null_frac: The positional null fraction for this UTF-16 candidate
@@ -86,14 +95,23 @@ def _is_null_separator_pattern(data: bytes, null_frac: float) -> bool:
 
     Checks two conditions:
     1. The positional null fraction is below ``_NULL_SEPARATOR_MAX_FRACTION``
-    2. Every non-null byte is printable ASCII or common whitespace
+    2. The non-null bytes are all printable ASCII or common whitespace, or the
+       data is valid UTF-8 with at least one multi-byte character
+
+    One accented file name is enough to put non-ASCII bytes in a path list.
+    UTF-16 text rarely passes for UTF-8, because the bytes over 0x7F would
+    all have to fall into valid multi-byte sequences.  Control characters are
+    not let through on their own: UTF-16 box-drawing tables hold them, and
+    are valid UTF-8 without a multi-byte character.
 
     When both conditions are met, the nulls are likely field separators
     (e.g. ``find -print0``), not UTF-16 encoding artifacts.
     """
     if null_frac >= _NULL_SEPARATOR_MAX_FRACTION:
         return False
-    return not data.translate(None, _NULL_SEPARATOR_ALLOWED)
+    if not data.translate(None, _NULL_SEPARATOR_ALLOWED):
+        return True
+    return scan_utf8(data)[1] is not None
 
 
 def detect_utf1632_patterns(data: bytes) -> DetectionResult | None:
@@ -203,8 +221,10 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
     small null-byte fraction in alternating positions is a strong signal.
 
     The null pattern only establishes that the data is UTF-16-like.  Byte
-    order is always chosen by decoding both ways and comparing text-quality
-    scores, with the null signal breaking near-ties (see below).
+    order is chosen by decoding both ways: when only one reading has ASCII
+    whitespace or punctuation, that reading wins, and otherwise the
+    text-quality scores decide, with the null signal breaking near-ties (see
+    below).
     """
     sample_len = min(len(data), _SAMPLE_SIZE)
     sample_len -= sample_len % 2
@@ -242,18 +262,16 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
     # text with no ASCII at all, the only null bytes come from the *low*
     # byte of characters like U+4E00, which sit in the opposite parity
     # position and vote for the swapped byte order.  Decode both ways and
-    # let text quality decide.  Sides are visited in null-signal order and
-    # a challenger must win by a clear margin, so noisy near-ties keep the
-    # answer the null pattern chose.
+    # let the text decide: ASCII whitespace and punctuation first, then text
+    # quality.  Sides are visited in null-signal order and a challenger must
+    # win on quality by a clear margin, so noisy near-ties keep the answer
+    # the null pattern chose.
     sides = [("utf-16-le", le_frac, le_qualified), ("utf-16-be", be_frac, be_qualified)]
     if be_frac > le_frac:
         sides.reverse()
 
-    best_encoding: str | None = None
-    best_quality = -2.0
-    best_qualified = False
-    viable = 0
     qualified_side_decoded = False
+    readings: list[tuple[str, bool, str]] = []
 
     for encoding, _frac, qualified in sides:
         # final=False: a surrogate pair cut at the sample's end is not an error.
@@ -264,8 +282,34 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
             continue
         if qualified:
             qualified_side_decoded = True
-        if not _looks_like_text(text):
-            continue
+        if _looks_like_text(text):
+            readings.append((encoding, qualified, text))
+
+    # ASCII whitespace or punctuation in only one reading settles the byte
+    # order.  Byte-swapped, a space reads as U+2000 EN QUAD and a line feed
+    # as the unassigned U+0A00, so the wrong order of text that has spaces or
+    # line breaks has none, while the letter-density score below can prefer
+    # it: most swapped ASCII punctuation and digits land on CJK ideographs
+    # and count as letters, and Thai's vowel and tone marks push the right
+    # reading over the combining-mark cap.  Punctuation covers text without
+    # spaces, such as compact JSON.  Pure CJK text, the case the quality
+    # comparison exists for, normally has neither in either reading, so it
+    # still goes to the comparison.  The exception is
+    # U+2000 itself, which swaps to a space: text whose only separators are
+    # EN QUADs can come back in the wrong order.  A sole survivor skips the
+    # quality floor, so a reading with too many control or unassigned
+    # characters (binary such as a 16-bit integer array) does not get to
+    # settle it.
+    marked = [r for r in readings if _has_byte_order_marker(r[2])]
+    if len(marked) == 1 and not _has_many_controls(marked[0][2]):
+        readings = marked
+
+    best_encoding: str | None = None
+    best_quality = -2.0
+    best_qualified = False
+    viable = 0
+
+    for encoding, qualified, text in readings:
         viable += 1
         quality = _text_quality(text)
         if quality > best_quality + (_QUALITY_TIE_MARGIN if viable > 1 else 0.0):
@@ -297,6 +341,28 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
         )
 
     return None
+
+
+def _has_byte_order_marker(text: str) -> bool:
+    """Return True if *text* holds one of :data:`_BYTE_ORDER_MARKERS`."""
+    return not _BYTE_ORDER_MARKERS.isdisjoint(text[:500])
+
+
+def _has_many_controls(text: str) -> bool:
+    """Return True if over 10% of *text* is control or unassigned characters.
+
+    Tabs and line breaks do not count, and neither do format characters
+    (category ``Cf``): Khmer marks word breaks with U+200B ZERO WIDTH SPACE,
+    and right-to-left text carries direction marks.  The 10% matches the
+    control cap in :func:`_text_quality`, which does count them.
+    """
+    sample = text[:500]
+    controls = 0
+    for c in sample:
+        category = unicodedata.category(c)
+        if category[0] == "C" and category != "Cf" and c not in "\n\r\t":
+            controls += 1
+    return controls > 0.1 * len(sample)
 
 
 def _looks_like_text(text: str) -> bool:

@@ -274,6 +274,75 @@ def test_iso2022_jp_jis_x_0212_entry() -> None:
     assert result.encoding == "iso2022_jp_2"
 
 
+@pytest.mark.parametrize(
+    ("data", "expected", "language"),
+    [
+        ("测试".encode("iso2022_jp_2"), "测试", "zh"),  # ESC $ ( A (GB 2312)
+        (b"\x1b$A2bJT\x1b(B", "测试", "zh"),  # ESC $ A (GB 2312)
+        (
+            "한국어 한글 테스트".encode("iso2022_jp_2"),
+            "한국어 한글 테스트",
+            "ko",
+        ),  # ESC $ ( C (KS X 1001)
+        ("测试 한글".encode("iso2022_jp_2"), "测试 한글", "ja"),  # both
+        (b"caf\x1b.A\x1bNi", "café", "ja"),  # ESC . A + SS2 (ISO-8859-1)
+        (b"\x1b.F\x1bNa\x1bNb\x1bNc", "αβγ", "ja"),  # ESC . F + SS2 (ISO-8859-7)
+    ],
+)
+def test_iso2022_jp_2_rfc1554_designations(
+    data: bytes, expected: str, language: str
+) -> None:
+    """RFC 1554 extensions unique to ISO-2022-JP-2 must be detected as iso2022_jp_2."""
+    result = detect_escape_encoding(data)
+    assert result is not None
+    assert result.encoding == "iso2022_jp_2"
+    assert result.language == language
+    detected = detect(data)
+    assert detected["encoding"] == "iso2022_jp_2"
+    assert data.decode(detected["encoding"]) == expected
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"log: \x1b.A is the escape",
+        b"log: \x1b.F is the escape",
+        b"log: \x1bN is the escape",
+    ],
+)
+def test_iso2022_jp_2_g2_designation_needs_ss2(data: bytes) -> None:
+    """A G2 designation without SS2 (ESC N), or SS2 alone, is not ISO-2022-JP-2."""
+    assert detect_escape_encoding(data) is None
+
+
+def test_iso2022_kr_header_beats_jp_2_designation() -> None:
+    """A KR stream that also holds ESC $ ( C stays ISO-2022-KR.
+
+    Before Python 3.15.3, ``iso2022_jp_2`` decodes the same bytes without an
+    error, but passes the KR shifts through and returns the Korean as ASCII
+    letters.  Later codecs reject the mix, so there is nothing to detect.
+    """
+    text = "안녕하세요 한국어 문서입니다."
+    data = text.encode("iso2022_kr") + b"\r\n\x1b$(C0!\x1b(B\r\n"
+    try:
+        data.decode("iso2022_kr")
+    except UnicodeDecodeError:
+        pytest.skip("this Python's iso2022_kr codec rejects ESC $ ( C")
+    result = detect(data)
+    assert result["encoding"] == "ISO-2022-KR"
+    assert result["language"] == "ko"
+    assert text in data.decode(result["encoding"])
+
+
+@pytest.mark.parametrize("designation", [b"\x1b$A", b"\x1b$B"])
+def test_iso2022_designation_in_utf8_terminal_log(designation: bytes) -> None:
+    """ISO-2022 is 7-bit, so UTF-8 text with a color code is not ISO-2022."""
+    data = "\x1b[32mcafé\x1b[0m sets ".encode() + designation + b" here"
+    assert data.decode("iso2022_jp_2")  # the codec alone would accept it
+    assert detect_escape_encoding(data) is None
+    assert detect(data)["encoding"] == "utf-8"
+
+
 def test_iso2022_jp_2004_without_base() -> None:
     """JIS X 0213 escape alone (no ESC$B/ESC$@/ESC(J) should detect JP-2004."""
     data = b"\x1b$(Q\x21\x21\x1b(B"
@@ -303,6 +372,44 @@ def test_hz_only_close_before_open() -> None:
     data = b"~} some text ~{ invalid"
     result = detect_escape_encoding(data)
     assert result is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"~~{a~~}",
+        b"See ~~{key~~} for details.",
+        b"~~~~{a~~~~}",
+        b"~{~}~~{a~~}",
+    ],
+)
+def test_hz_escaped_tilde_before_brace_is_not_a_shift(data: bytes) -> None:
+    """An even tilde run before ``{`` is escaped literal tildes, not a GB shift."""
+    assert not _has_valid_hz_regions(data, len(data), len(data))
+    assert detect_escape_encoding(data) is None
+    assert detect(data)["encoding"] == "ascii"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "~{ hello 你好世界",
+        "~{a你好",
+        "~~{a你好",
+        "~你好世界",
+        "~~你好世界",
+        "〓",
+    ],
+)
+def test_hz_escaped_tildes_beside_gb_regions(text: str) -> None:
+    """Escaped tildes in ASCII mode must not mask or break real GB regions."""
+    data = text.encode("hz")
+    result = detect_escape_encoding(data)
+    assert result is not None
+    assert result.encoding == "hz"
+    detected = detect(data)
+    assert detected["encoding"] == "HZ-GB-2312"
+    assert data.decode(detected["encoding"]) == text
 
 
 def test_utf7_short_base64_rejected() -> None:
@@ -453,10 +560,14 @@ def test_utf7_b64_decode_is_linear_in_run_length() -> None:
     A wall-clock budget cannot tell the two apart on every runner: the
     linear decode of 128 KB takes 20ms on a laptop and over a second on
     the free-threaded macOS job, which failed a 1s budget on half of one
-    day's runs.  The ratio between two run lengths can.  Quadrupling the
-    run quadruples a linear decode and multiplies the old one by about
-    15, so the bound sits between them with a 2x margin for noise, and
-    the best of three runs keeps a busy runner from inflating one side.
+    day's runs.  The ratio between two run lengths can.  A run 64 times
+    longer takes a linear decode 64 times as long, and took the old one
+    thousands of times as long.  The bound sits far from both, because one
+    machine measured a linear decode at six times its expected ratio (#490).
+
+    The two lengths are timed back to back, and one good pair in five is
+    enough: a busy machine can spoil a pair, but it cannot make a quadratic
+    decode look linear.
 
     The run timed here is Russian text, which every check accepts, so
     the whole decode runs.  ``+A+A...`` itself now stops at its second
@@ -464,18 +575,16 @@ def test_utf7_b64_decode_is_linear_in_run_length() -> None:
     """
     russian = "Привет".encode("utf-7")[1:-1]
     assert len(russian) == 16
+    short_run = russian * 256
+    long_run = russian * 256 * 64
 
-    def best_of_three(run: bytes) -> float:
-        best = float("inf")
-        for _ in range(3):
-            start = time.perf_counter()
-            assert _is_valid_utf7_b64(run)
-            best = min(best, time.perf_counter() - start)
-        return best
+    def seconds(run: bytes) -> float:
+        start = time.perf_counter()
+        assert _is_valid_utf7_b64(run)
+        return time.perf_counter() - start
 
-    short = best_of_three(russian * 1024)
-    quadrupled = best_of_three(russian * 4096)
-    assert quadrupled / short < 8
+    seconds(short_run)  # the first call builds the script tables
+    assert any(seconds(long_run) < 500 * seconds(short_run) for _ in range(5))
 
 
 def test_utf7_base64_run_outrunning_the_bound_is_skipped() -> None:

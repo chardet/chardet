@@ -340,10 +340,12 @@ _REGISTRY_ENTRIES = (
         aliases=(
             "EUC-JIS-2004",
             "euc-jp",
+            "euc_jp",
             "eucjp",
             "ujis",
             "u-jis",
             "euc-jisx0213",
+            "euc_jisx0213",
             "cseucpkdfmtjapanese",
             "x-euc-jp",
         ),
@@ -401,8 +403,10 @@ _REGISTRY_ENTRIES = (
         aliases=(
             "ISO-2022-JP-2",
             "iso-2022-jp",
+            "iso2022_jp",
             "csiso2022jp",
             "iso2022-jp-1",
+            "iso2022_jp_1",
             "csiso2022jp2",
         ),
         era=EncodingEra.MODERN_WEB,
@@ -411,7 +415,7 @@ _REGISTRY_ENTRIES = (
     ),
     EncodingInfo(
         name="iso2022_jp_2004",
-        aliases=("ISO-2022-JP-2004", "iso2022-jp-3"),
+        aliases=("ISO-2022-JP-2004", "iso2022-jp-3", "iso2022_jp_3"),
         era=EncodingEra.MODERN_WEB,
         is_multibyte_cjk=True,
         languages=("ja",),
@@ -440,6 +444,7 @@ _REGISTRY_ENTRIES = (
             "shiftjis",
             "s_jis",
             "shift-jisx0213",
+            "shift_jisx0213",
             "x-sjis",
             "csshiftjis",
             "ms_kanji",
@@ -1117,6 +1122,16 @@ def normalize_encodings(
     """
     if encodings is None:
         return None
+    if isinstance(encodings, (str, bytes, bytearray)) and encodings:
+        # A bare name is iterable, so left alone it is walked character by
+        # character (or byte by byte) and rejected as an unknown encoding
+        # named 'u' (or 117), a name the caller never passed.
+        name = encodings if isinstance(encodings, str) else encodings.decode("latin-1")
+        msg = (
+            f"{param_name} must be an iterable of encoding names, "
+            f"not a single name; pass [{name!r}] to filter by one encoding"
+        )
+        raise ValueError(msg)
     result = frozenset(_validate_encoding(name, param_name) for name in encodings)
     if not result:
         msg = f"{param_name} must not be empty; omit the argument or pass None to disable filtering"

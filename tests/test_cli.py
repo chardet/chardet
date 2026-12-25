@@ -1,7 +1,9 @@
 # tests/test_cli.py
 from __future__ import annotations
 
+import errno
 import io
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -9,7 +11,7 @@ from pathlib import Path
 import pytest
 
 import chardet
-from chardet.cli import main
+from chardet.cli import _print_result, main
 
 
 def test_cli_detects_file(tmp_path: Path):
@@ -34,6 +36,49 @@ def test_cli_detects_utf8_file(tmp_path: Path):
     )
     assert result.returncode == 0
     assert "utf-8" in result.stdout.lower()
+
+
+@pytest.mark.parametrize(
+    ("encoding", "expected_label"),
+    [
+        ("cp1252", r"café-€-\u65e5\u672c\u8a9e.txt"),
+        ("utf-8", "café-€-日本語.txt"),
+    ],
+)
+def test_cli_filenames_with_limited_output_encoding(
+    tmp_path: Path, encoding: str, expected_label: str
+):
+    first = "café-€-日本語.txt"
+    second = "second.txt"
+    (tmp_path / first).write_bytes(b"Hello world")
+    (tmp_path / second).write_bytes(b"Next file")
+    result = subprocess.run(
+        [sys.executable, "-m", "chardet.cli", first, second],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONIOENCODING": f"{encoding}:strict"},
+        capture_output=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == b""
+    labels = [
+        line.split(": ", 1)[0] for line in result.stdout.decode(encoding).splitlines()
+    ]
+    assert labels == [expected_label, second]
+
+
+def test_cli_prints_surrogateescaped_filename(monkeypatch: pytest.MonkeyPatch):
+    result = chardet.detect(b"Hello world")
+    with (
+        io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="strict") as output,
+        monkeypatch.context() as patch,
+    ):
+        patch.setattr(sys, "stdout", output)
+        _print_result(
+            result, "file-\udcbf.txt", minimal=False, language=False, mime_type=False
+        )
+        output.flush()
+        assert output.buffer.getvalue().startswith(rb"file-\udcbf.txt: ")
 
 
 @pytest.mark.parametrize("arguments", [[], ["-"]])
@@ -145,6 +190,30 @@ def test_cli_stdin_mixed_with_files(
         "ascii text/plain",
     ]
     assert not stdin.closed
+
+
+def test_cli_closed_stdin(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    """``chardetect <&-`` starts Python with ``sys.stdin`` set to ``None``."""
+    monkeypatch.setattr(sys, "stdin", None)
+    with pytest.raises(SystemExit, match="1"):
+        main([])
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "chardetect: stdin:" in captured.err
+
+
+def test_cli_closed_stdin_continues_with_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    path = tmp_path / "good.txt"
+    path.write_bytes(b"Hello")
+    monkeypatch.setattr(sys, "stdin", None)
+    main(["--minimal", "-", str(path)])
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "ascii"
+    assert "chardetect: stdin:" in captured.err
 
 
 def test_cli_literal_dash_filename(
@@ -575,3 +644,52 @@ def test_cli_superset_and_raw_names_on_stdin(
     main(["--prefer-superset", "--no-compat-names"])
     out = capsys.readouterr().out
     assert out.startswith("stdin: cp1254 with confidence ")
+
+
+@pytest.mark.parametrize("line_buffering", [False, True])
+def test_cli_broken_pipe_exits_without_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, line_buffering: bool
+):
+    """A reader closing the pipe (``| head``) is not an error traceback.
+
+    The pipe breaks on the first line when stdout is line buffered, and
+    otherwise not until the final flush.
+    """
+    f = tmp_path / "test.txt"
+    f.write_bytes(b"Hello world")
+    read_fd, write_fd = os.pipe()
+    os.close(read_fd)
+    # Closing stdout flushes it again, as the interpreter does at exit, so
+    # this also fails if the broken pipe is still behind it.
+    with os.fdopen(write_fd, "w") as stdout:
+        stdout.reconfigure(line_buffering=line_buffering)
+        monkeypatch.setattr(sys, "stdout", stdout)
+        with pytest.raises(SystemExit) as excinfo:
+            main([str(f)])
+    assert excinfo.value.code == 1
+
+
+def test_cli_failed_write_is_not_hidden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Only a closed pipe is quiet: a full disk still raises."""
+
+    class FullDisk(io.StringIO):
+        def write(self, _text: str) -> int:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    f = tmp_path / "test.txt"
+    f.write_bytes(b"Hello world")
+    monkeypatch.setattr(sys, "stdout", FullDisk())
+    with pytest.raises(OSError, match=os.strerror(errno.ENOSPC)):
+        main([str(f)])
+
+
+def test_cli_closed_stdout_is_not_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """``chardetect file >&-`` leaves ``sys.stdout`` as ``None``."""
+    f = tmp_path / "test.txt"
+    f.write_bytes(b"Hello world")
+    monkeypatch.setattr(sys, "stdout", None)
+    main([str(f)])

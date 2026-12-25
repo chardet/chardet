@@ -1,7 +1,9 @@
 # tests/test_api.py
 from __future__ import annotations
 
+import tracemalloc
 import warnings
+from collections.abc import Callable
 
 import pytest
 
@@ -414,6 +416,31 @@ def test_detect_all_bytearray_input():
     assert len(results) >= 1
 
 
+@pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
+def test_bytearray_cut_inside_a_character(detect: Callable[..., object]) -> None:
+    """The cap can cut a character, and the answer still matches ``bytes``.
+
+    The copy keeps one byte past ``max_bytes`` so that detection knows the
+    input was cut there.
+    """
+    data = "mamá está".encode()
+    assert detect(bytearray(data), max_bytes=4) == detect(data, max_bytes=4)
+
+
+@pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
+def test_bytearray_copy_is_bounded_by_max_bytes(detect: Callable[..., object]) -> None:
+    """Only the examined part of a large ``bytearray`` is copied."""
+    data = bytearray(b"plain text\n" * 500_000)
+    detect(b"load the models first caf\xe9")
+    tracemalloc.start()
+    try:
+        detect(data, max_bytes=64)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < len(data) // 2
+
+
 def test_detect_null_in_markup_charset():
     """detect() must not crash on null bytes in a charset declaration.
 
@@ -700,6 +727,25 @@ def test_detect_empty_include_raises():
         chardet.detect(b"Hello", include_encodings=[])
 
 
+@pytest.mark.parametrize("option", ["include_encodings", "exclude_encodings"])
+@pytest.mark.parametrize("bad", ["utf-8", b"utf-8", bytearray(b"utf-8")])
+def test_bare_name_filter_raises_value_error(option: str, bad: str | bytes | bytearray):
+    """A single name is not a filter.
+
+    It must not be walked character by character and rejected as an
+    unknown encoding named 'u' (or 117).  The suggested list holds a
+    string even for bytes, because a list of bytes is rejected too.
+    """
+    with pytest.raises(ValueError, match=r"not a single name; pass \['utf-8'\]"):
+        chardet.detect(b"Hello", **{option: bad})
+
+
+@pytest.mark.parametrize("empty", ["", b""])
+def test_empty_bare_name_filter_raises_as_empty(empty: str | bytes):
+    with pytest.raises(ValueError, match="must not be empty"):
+        chardet.detect(b"Hello", include_encodings=empty)
+
+
 def test_get_candidates_include_only():
     result = get_candidates(
         EncodingEra.ALL,
@@ -850,6 +896,13 @@ def test_detect_all_with_include():
 def test_detect_unknown_include_raises():
     with pytest.raises(ValueError, match="Unknown encoding"):
         chardet.detect(b"Hello", include_encodings=["not-a-real-encoding"])
+
+
+def test_detect_include_accepts_python_codec_name():
+    """``euc_jp`` is how Python itself spells EUC-JP."""
+    data = "東京".encode("euc_jp")
+    result = chardet.detect(data, include_encodings=["euc_jp"])
+    assert result["encoding"] == "EUC-JP"
 
 
 def test_detect_unknown_exclude_raises():

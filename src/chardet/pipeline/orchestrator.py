@@ -21,7 +21,7 @@ from chardet.pipeline.binary import is_binary
 from chardet.pipeline.bom import detect_bom
 from chardet.pipeline.escape import detect_escape_encoding
 from chardet.pipeline.language import fill_languages
-from chardet.pipeline.magic import detect_magic
+from chardet.pipeline.magic import detect_magic, detect_magic_over_wide_text
 from chardet.pipeline.markup import detect_markup_charset
 from chardet.pipeline.postprocess import postprocess_results
 from chardet.pipeline.statistical import score_candidates
@@ -323,7 +323,9 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
         and utf1632_result.encoding in allowed
         and decodes_without_error(data, utf1632_result.encoding)
     ):
-        return [utf1632_result]
+        # A small image or archive can pass for UTF-16, so a file signature
+        # gets a say before the answer is final.
+        return [detect_magic_over_wide_text(data) or utf1632_result]
 
     # Escape-sequence encodings (ISO-2022, HZ-GB-2312, UTF-7): must run
     # before binary detection (ESC is a control byte) and before ASCII

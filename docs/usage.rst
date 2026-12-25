@@ -34,7 +34,8 @@ The result is a dictionary with four keys:
 - ``"mime_type"`` — ``"text/plain"`` for text, a format MIME type such
   as ``"image/png"`` for binary files recognized by their magic number
   signature, and ``"application/octet-stream"`` for other binary data.
-  Markup gets ``"text/html"``, ``"text/xml"``, or ``"text/x-python"``.
+  Markup gets ``"text/html"``, ``"text/xml"``, ``"text/css"``, or
+  ``"text/x-python"``.
 
 Multiple Candidates
 ~~~~~~~~~~~~~~~~~~~
@@ -175,7 +176,16 @@ here return the same name in all modes.  The four rows marked with an
 asterisk (``Big5``, ``EUC-JP``, ``ISO-2022-JP``, ``SHIFT_JIS``) name a
 narrower codec than the internal one; the display name is used only when
 that codec decodes the examined data, and the internal name is reported
-otherwise.
+otherwise.  ``Big5`` also has to give the same text.  Python's ``big5``
+and ``big5hkscs`` codecs both decode 243 byte pairs, such as the ones for
+circled digits and kana, to different characters.  Browsers read them the
+way ``big5hkscs`` does, so data holding one of those pairs is reported as
+``big5hkscs``.  Text that was written with Python's own ``big5`` codec
+and uses those characters is read wrongly as a result.
+
+With ``compat_names=False``, Shift_JIS data that holds an ASCII backslash
+or tilde is reported as ``cp932`` when that decodes it, because
+Python's ``shift_jis_2004`` codec reads those two bytes as ``¥`` and ``‾``.
 
 .. list-table:: Encoding names by parameter combination
    :header-rows: 1
