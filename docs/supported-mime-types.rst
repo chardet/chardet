@@ -136,5 +136,7 @@ identified them, or default to ``text/plain``.
      - ftyp brand (qt)
    * - ``video/webm``
      - Magic (1a 45 df a3)
+   * - ``video/x-matroska``
+     - EBML DocType (matroska)
    * - ``video/x-msvideo``
      - RIFF subtype (AVI)
