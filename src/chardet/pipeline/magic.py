@@ -297,6 +297,24 @@ def _classify_zip(data: bytes) -> str:
     return "application/zip"
 
 
+def _has_theora_stream(data: bytes) -> bool:
+    """Return whether the Ogg file *data* holds a Theora video stream.
+
+    Every logical stream starts with a page flagged "beginning of stream",
+    and all of those pages come before any other page (RFC 3533).  The first
+    packet on such a page names the codec.
+    """
+    offset = 0
+    while data[offset : offset + 4] == b"OggS" and len(data) >= offset + 27:
+        if not data[offset + 5] & 0x02:
+            break
+        body = offset + 27 + data[offset + 26]
+        if data.startswith(b"\x80theora", body):
+            return True
+        offset = body + sum(data[offset + 27 : body])
+    return False
+
+
 def _make_result(mime: str) -> DetectionResult:
     return DetectionResult(encoding=None, confidence=1.0, language=None, mime_type=mime)
 
@@ -395,6 +413,10 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         subtype = _RIFF_SUBTYPES.get(data[8:12])
         if subtype is not None:
             return _make_result(subtype)
+
+    # Ogg container — Theora makes it a video file
+    if _has_theora_stream(data):
+        return _make_result("video/ogg")
 
     # FORM container (AIFF) — same layout as RIFF
     if data[:4] == b"FORM" and len(data) >= 12:

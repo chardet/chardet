@@ -132,6 +132,8 @@ identified them, or default to ``text/plain``.
      - Markup charset (XML declaration)
    * - ``video/mp4``
      - ftyp brand (isom)
+   * - ``video/ogg``
+     - Ogg stream header (Theora)
    * - ``video/quicktime``
      - ftyp brand (qt)
    * - ``video/webm``

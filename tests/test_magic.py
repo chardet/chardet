@@ -152,6 +152,26 @@ def test_detect_magic_tar_too_short() -> None:
     assert result is None
 
 
+def _ogg_bos_page(packet: bytes) -> bytes:
+    """Build an Ogg "beginning of stream" page holding one short packet."""
+    header = b"OggS\x00\x02" + bytes(20)
+    return header + bytes([1, len(packet)]) + packet
+
+
+@pytest.mark.parametrize(
+    ("packets", "expected_mime"),
+    [
+        ([b"\x80theora\x03\x02\x01"], "video/ogg"),
+        ([b"\x01vorbis", b"\x80theora\x03\x02\x01"], "video/ogg"),
+        ([b"\x01vorbis"], "audio/ogg"),
+        ([b"OpusHead"], "audio/ogg"),
+    ],
+)
+def test_detect_magic_ogg_codec(packets: list[bytes], expected_mime: str) -> None:
+    data = b"".join(_ogg_bos_page(packet) for packet in packets)
+    assert chardet.detect(data)["mime_type"] == expected_mime
+
+
 def test_detect_magic_cafebabe_java_class() -> None:
     """Java class file: cafebabe with major version >= 45."""
     # Java 11 = major version 55 (0x0037), minor version 0
