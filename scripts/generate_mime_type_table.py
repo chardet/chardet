@@ -23,6 +23,12 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"RIFF\x00\x00\x00\x00WEBP", "RIFF subtype (WEBP)", "Images"),
     (b"RIFF\x00\x00\x00\x00WAVE", "RIFF subtype (WAVE)", "Audio"),
     (b"RIFF\x00\x00\x00\x00AVI ", "RIFF subtype (AVI)", "Video"),
+    # Ogg
+    (
+        b"OggS\x00\x02" + b"\x00" * 20 + b"\x01\x07\x80theora",
+        "Ogg stream header (Theora)",
+        "Video",
+    ),
     # FORM
     (b"FORM\x00\x00\x00\x00AIFF", "FORM subtype (AIFF)", "Audio"),
     # Magic numbers - Images
