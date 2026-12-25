@@ -11,8 +11,22 @@ Changelog
 Unreleased
 ----------
 
+**Features:**
+
+- ``mime_type`` now names 22 more kinds of binary file.  They include old
+  Office files, Debian and RPM packages, Cabinet and LZ4 archives, HDF5,
+  NumPy, GGUF, pcap, JPEG 2000, WMV and WMA, FLV, Mac icons, and font
+  collections.  See :doc:`supported-mime-types` for the full list.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#500 <https://github.com/chardet/chardet/pull/500>`_)
+
 **Bug Fixes:**
 
+- Binary property lists, compiled gettext catalogs (``.mo``), static
+  libraries, and ``.nib`` files no longer come back as text.  Their null
+  bytes could pass for UTF-16.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#500 <https://github.com/chardet/chardet/pull/500>`_)
 - ``chardetect`` no longer prints a ``BrokenPipeError`` when the program
   reading its output stops early, as in ``chardetect *.txt | head``.  It
   exits with status 1 instead.
