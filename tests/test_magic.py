@@ -334,6 +334,9 @@ def test_detect_magic_ftyp_ascii_prefix_rejected() -> None:
         (b"avif", "image/avif"),
         (b"heic", "image/heic"),
         (b"M4A ", "audio/mp4"),
+        (b"3gp4", "video/3gpp"),
+        (b"3gp9", "video/3gpp"),
+        (b"3g2a", "video/3gpp2"),
         (b"qt  ", "video/quicktime"),
     ],
 )

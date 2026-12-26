@@ -278,6 +278,9 @@ _FTYP_AVIF_BRANDS: frozenset[bytes] = frozenset({b"avif", b"avis"})
 _FTYP_HEIC_BRANDS: frozenset[bytes] = frozenset({b"heic", b"heix"})
 _FTYP_HEIF_BRANDS: frozenset[bytes] = frozenset({b"mif1", b"msf1"})
 _FTYP_AUDIO_BRANDS: frozenset[bytes] = frozenset({b"M4A ", b"M4B ", b"F4A "})
+_FTYP_3GPP_BRANDS: frozenset[bytes] = frozenset(
+    {b"3gp4", b"3gp5", b"3gp6", b"3gp7", b"3gp8", b"3gp9"}
+)
 _FTYP_QUICKTIME_BRANDS: frozenset[bytes] = frozenset({b"qt  "})
 
 # Java class file vs Mach-O fat binary — both start with \xca\xfe\xba\xbe.
@@ -453,6 +456,10 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
                 return _make_result("image/heif")
             if brand in _FTYP_AUDIO_BRANDS:
                 return _make_result("audio/mp4")
+            if brand in _FTYP_3GPP_BRANDS:
+                return _make_result("video/3gpp")
+            if brand == b"3g2a":
+                return _make_result("video/3gpp2")
             if brand in _FTYP_QUICKTIME_BRANDS:
                 return _make_result("video/quicktime")
             return _make_result("video/mp4")
