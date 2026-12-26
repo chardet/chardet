@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import io
 import plistlib
 import struct
@@ -90,6 +91,7 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"OggS" + b"\x00" * 10, "audio/ogg"),
         (b"fLaC" + b"\x00" * 10, "audio/flac"),
         (b"RIFF\x00\x00\x00\x00WAVE", "audio/wav"),
+        (b"RF64\xff\xff\xff\xffWAVEds64", "audio/wav"),
         (b"RIFF\x00\x00\x00\x00AVI ", "video/x-msvideo"),
         (b"FORM\x00\x00\x00\x00AIFF", "audio/aiff"),
         (b"FORM\x00\x00\x00\x00AIFC", "audio/aiff"),
@@ -270,6 +272,7 @@ def test_detect_magic_ftyp_text_false_positive() -> None:
         b"8BPS opens a PSD file.\n",
         b"qoif opens a QOI file.\n",
         b"dex\nfiles hold Android bytecode.\n",
+        b"RF64 extends WAVE for large recordings.\n",
         b"fLaC is lossless audio.\n",
         b"icns files hold Mac icons.\n",
         b"ttcf opens a font collection.\n",
@@ -745,3 +748,18 @@ class TestZipSubtypeDetection:
         result = detect_magic(data)
         assert result is not None
         assert result.mime_type == "application/zip"
+
+
+@pytest.mark.parametrize("level", [1, 6, 9])
+def test_small_gzip_file_is_not_utf16_text(level: int) -> None:
+    data = gzip.compress(b"hello world\n", compresslevel=level, mtime=0)
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/gzip"
+
+
+def test_utf16_text_starting_with_gzip_magic_stays_text() -> None:
+    text = "\u8b1f" + "plain english words follow here. " * 3
+    result = chardet.detect(text.encode("utf-16-le"))
+    assert result["mime_type"] == "text/plain"
+    assert result["encoding"] == "utf-16-le"
