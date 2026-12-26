@@ -254,6 +254,18 @@ def test_ascii_with_malformed_escape_sequences(data: bytes):
     assert detect_ascii(data) is None
 
 
+def test_undecodable_iso2022_text_is_not_ascii():
+    """ESC $ starts a multi-byte character set, not a terminal sequence.
+
+    The circled digits common in Japanese mail are vendor characters that
+    Python's ISO-2022-JP codecs reject, so the escape stage gives no answer.
+    """
+    circled_one = b"\x1b$B\x2d\x21\x1b(B "
+    data = (circled_one + "予算の確認\n".encode("iso2022_jp")) * 5
+    assert detect_ascii(data) is None
+    assert chardet.detect(data)["encoding"] is None
+
+
 def test_detect_ansi_colored_log_end_to_end():
     """A colored log detects as ascii text, not as binary."""
     log = b"".join(

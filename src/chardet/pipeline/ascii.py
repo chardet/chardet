@@ -41,7 +41,9 @@ def _ansi_sequence_end(data: bytes, start: int) -> int:
     (``ESC [`` parameters, intermediates, final byte), the string
     sequences OSC/DCS/SOS/PM/APC (``ESC ]``/``P``/``X``/``^``/``_`` up to
     BEL or ST), and the shorter nF/Fe sequences (``ESC ( B`` designates
-    ASCII, ``ESC M`` is reverse index).
+    ASCII, ``ESC M`` is reverse index).  ``ESC $`` is not one of them: it
+    designates a multi-byte character set, so the bytes after it are ISO-2022
+    text that the escape stage could not decode, not ASCII.
     """
     n = len(data)
     if start + 1 >= n:
@@ -70,6 +72,8 @@ def _ansi_sequence_end(data: bytes, start: int) -> int:
                 return -1
             i += 1
         return n
+    if second == 0x24:  # ESC $ switches to a multi-byte set: not ASCII text
+        return -1
     # nF/Fe: intermediates (0x20-0x2F) then a final byte (0x30-0x7E).
     i = start + 1
     while i < n and 0x20 <= data[i] <= 0x2F:
