@@ -20,8 +20,21 @@ Unreleased
   (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#500 <https://github.com/chardet/chardet/pull/500>`_)
 
+**Improvements:**
+
+- A closed ``UniversalDetector`` no longer keeps a copy of its input, up to
+  200 KB by default.
+  (`Yoshihito Shinnaka <https://github.com/lkjsxc>`_,
+  `#506 <https://github.com/chardet/chardet/pull/506>`_)
+
 **Bug Fixes:**
 
+- Terminal output with colors or links, like a CI log or ``grep --color``,
+  is now text.  The escape codes used to make ASCII and legacy-encoded
+  output come back as ``application/octet-stream``.
+  (`baimo <https://github.com/baimocn>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#501 <https://github.com/chardet/chardet/pull/501>`_)
 - Small gzip files no longer come back as UTF-16 text.  Their null bytes
   could pass for UTF-16, as ``hello world`` compressed with ``gzip`` did.
   (`Mark Colley <https://github.com/M-Colley>`_,
@@ -64,6 +77,15 @@ Unreleased
   (`Mark Colley <https://github.com/M-Colley>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#495 <https://github.com/chardet/chardet/pull/495>`_)
+- Canon CR3 photos are now ``image/x-canon-cr3`` instead of
+  ``video/mp4``.
+  (`Mark Colley <https://github.com/M-Colley>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#503 <https://github.com/chardet/chardet/pull/503>`_)
+- RF64 recordings, the kind of WAV file used past 4 GB, are now
+  ``audio/wav`` instead of ``application/octet-stream``.
+  (`waya <https://github.com/wycoding>`_,
+  `#505 <https://github.com/chardet/chardet/pull/505>`_)
 - BigTIFF files, the kind used for images over 4 GB, are now
   ``image/tiff`` instead of ``application/octet-stream``.
   (`baimo <https://github.com/baimocn>`_,
