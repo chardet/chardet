@@ -137,6 +137,13 @@ def test_max_bytes_negative_raises():
         UniversalDetector(max_bytes=-1)
 
 
+def test_close_releases_the_input_buffer():
+    detector = UniversalDetector()
+    detector.feed(b"Hello world")
+    detector.close()
+    assert not detector._buffer
+
+
 def test_close_idempotent():
     detector = UniversalDetector()
     detector.feed(b"Hello world, this is enough text. " * 3)
