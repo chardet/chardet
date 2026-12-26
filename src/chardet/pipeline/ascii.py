@@ -24,13 +24,95 @@ _ASCII_ALLOWED_BYTES: bytes = ASCII_TEXT_BYTES + b"\x0b\x0c"
 # have been claimed as UTF-16.
 _MAX_NULL_FRACTION = 0.05
 
+_ESC = 0x1B
+_BEL = 0x07
+
+
+def _ansi_sequence_end(data: bytes, start: int) -> int:
+    """Return the end index of the ANSI escape sequence at *start*.
+
+    *start* indexes an ESC byte.  The return value is one past the last
+    byte of the sequence, or -1 if the bytes at *start* do not form one.
+    A sequence cut off by the end of *data* counts as a sequence: the
+    examination window can end inside one, and what is present is still
+    the start of a sequence rather than a stray control byte.
+
+    The shapes are the ECMA-48 ones terminal output uses: CSI
+    (``ESC [`` parameters, intermediates, final byte), the string
+    sequences OSC/DCS/SOS/PM/APC (``ESC ]``/``P``/``X``/``^``/``_`` up to
+    BEL or ST), and the shorter nF/Fe sequences (``ESC ( B`` designates
+    ASCII, ``ESC M`` is reverse index).  ``ESC $`` is not one of them: it
+    designates a multi-byte character set, so the bytes after it are ISO-2022
+    text that the escape stage could not decode, not ASCII.
+    """
+    n = len(data)
+    if start + 1 >= n:
+        return n
+    second = data[start + 1]
+    if second == 0x5B:  # CSI: ESC [
+        i = start + 2
+        while i < n and 0x30 <= data[i] <= 0x3F:
+            i += 1
+        while i < n and 0x20 <= data[i] <= 0x2F:
+            i += 1
+        if i >= n:
+            return n
+        return i + 1 if 0x40 <= data[i] <= 0x7E else -1
+    if second in b"]PX^_":  # String sequence, ended by BEL or ST (ESC \)
+        i = start + 2
+        while i < n:
+            byte = data[i]
+            if byte == _BEL:
+                return i + 1
+            if byte == _ESC:
+                if i + 1 >= n:
+                    return n
+                return i + 2 if data[i + 1] == 0x5C else -1
+            if byte < 0x20 or byte == 0x7F:
+                return -1
+            i += 1
+        return n
+    if second == 0x24:  # ESC $ switches to a multi-byte set: not ASCII text
+        return -1
+    # nF/Fe: intermediates (0x20-0x2F) then a final byte (0x30-0x7E).
+    i = start + 1
+    while i < n and 0x20 <= data[i] <= 0x2F:
+        i += 1
+    if i >= n:
+        return n
+    return i + 1 if 0x30 <= data[i] <= 0x7E else -1
+
+
+def ansi_sequence_spans(data: bytes) -> list[tuple[int, int]] | None:
+    """Return the spans of the ANSI escape sequences in *data*.
+
+    Colored terminal output (``grep --color``, a CI log, ``ls --color``)
+    is ASCII text carrying ESC sequences; the ESC and the BEL that ends
+    an OSC hyperlink are the only bytes in it that read as binary.  This
+    locates every sequence so callers can judge the text around them.
+
+    :param data: The raw byte data to examine.
+    :returns: ``(start, end)`` spans, empty when there is no ESC, or
+        ``None`` when an ESC does not start a well-formed sequence.
+    """
+    spans: list[tuple[int, int]] = []
+    pos = data.find(_ESC)
+    while pos != -1:
+        end = _ansi_sequence_end(data, pos)
+        if end == -1:
+            return None
+        spans.append((pos, end))
+        pos = data.find(_ESC, end)
+    return spans
+
 
 def detect_ascii(data: bytes) -> DetectionResult | None:
     r"""Return an ASCII result if all bytes are printable ASCII plus common whitespace.
 
     Tolerates sparse null bytes (``\x00``) up to ``_MAX_NULL_FRACTION`` of
     the data, returning confidence 0.99 instead of 1.0 to distinguish from
-    pure ASCII.
+    pure ASCII.  ANSI escape sequences are tolerated the same way: the
+    text around them must still be ASCII, and the answer is 0.99.
 
     :param data: The raw byte data to examine.
     :returns: A :class:`DetectionResult` for ASCII, or ``None``.
@@ -42,6 +124,24 @@ def detect_ascii(data: bytes) -> DetectionResult | None:
     # large non-ASCII inputs skip the counting pass entirely.
     if not data.isascii():
         return None
+    if _ESC in data:
+        spans = ansi_sequence_spans(data)
+        if spans is None:
+            return None
+        # Judge the text the sequences decorate.  Removing them can only
+        # shrink the denominator of the null fraction, never grow it, so
+        # the sparse-null tolerance is not loosened by their presence.
+        text = bytearray()
+        pos = 0
+        for start, end in spans:
+            text += data[pos:start]
+            pos = end
+        text += data[pos:]
+        if not text:
+            return None
+        if detect_ascii(bytes(text)) is None:
+            return None
+        return DetectionResult(encoding="ascii", confidence=0.99, language=None)
     # Count rather than materialize the remainder: on a large all-ASCII
     # window the deletion translate would allocate an input-sized buffer
     # just to hand back an empty result.

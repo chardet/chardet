@@ -174,3 +174,106 @@ def test_ascii_form_feed_still_honors_markup_declaration():
     result = chardet.detect(html)
     assert result["encoding"] == "ISO-8859-1"
     assert result["mime_type"] == "text/html"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        # SGR color sequences, as grep --color or a CI log emits them.
+        b"\x1b[32mINFO\x1b[0m starting server on port 8080\n",
+        b"\x1b[1;31mERROR\x1b[0m something failed in module foo\n",
+        # Private-mode CSI (hide/show cursor) and an intermediate byte.
+        b"\x1b[?25lhidden cursor\x1b[?25h plain text output\n",
+        b"\x1b[1 qhello world plain text output here\n",
+        # OSC hyperlink and window title, ended by BEL and by ST.
+        b"see \x1b]8;;https://example.com\x07this link\x1b]8;;\x07 for details\n",
+        b"\x1b]0;my terminal title\x1b\\hello world plain text\n",
+        # DCS string sequence.
+        b"\x1bPz$rgreeting\x1b\\hello world plain text output\n",
+        # nF and Fe sequences: designate ASCII, reverse index.
+        b"\x1b(Bhello world plain text output here\n",
+        b"hello\x1bMworld plain text output here ok\n",
+        # Sequences cut off by the end of the examined window.
+        b"hello world plain text output here \x1b[3",
+        b"hello world plain text \x1b]0;partial tit",
+        b"hello world plain text output here \x1b",
+        b"hello world plain text output here \x1b(",
+        b"hello world plain text \x1b]0;title\x1b",
+    ],
+    ids=[
+        "sgr",
+        "sgr-bold",
+        "private-mode",
+        "csi-intermediate",
+        "osc-hyperlink",
+        "osc-title-st",
+        "dcs",
+        "designate-ascii",
+        "reverse-index",
+        "truncated-csi",
+        "truncated-osc",
+        "truncated-esc",
+        "truncated-nf",
+        "truncated-st",
+    ],
+)
+def test_ascii_with_ansi_escape_sequences(data: bytes):
+    """Colored terminal output is ASCII text at confidence 0.99."""
+    assert detect_ascii(data) == DetectionResult("ascii", 0.99, None)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        # An ESC that starts no well-formed sequence.
+        b"hello\x1b\x01world plain text output here\n",
+        b"hello \x1b[\x01world plain text output here\n",
+        b"hello \x1b]0;title\x01world plain text here\n",
+        b"hello \x1b]0;title\x1bXworld plain text here\n",
+        b"hello \x1b(\x01world plain text output here\n",
+        # Sequences with no text around them carry no evidence.
+        b"\x1b[31m\x1b[0m",
+        # Other control bytes still disqualify the text.
+        b"\x1b[31mred\x1b[0m \x01\x02\x03 plain text output\n",
+        # The sparse-null tolerance is not loosened by sequences.
+        b"\x1b[31mred\x1b[0m" + b"\x00" * 5,
+    ],
+    ids=[
+        "stray-esc",
+        "bad-csi-final",
+        "osc-control",
+        "osc-bad-st",
+        "bad-nf-final",
+        "only-sequences",
+        "other-controls",
+        "too-many-nulls",
+    ],
+)
+def test_ascii_with_malformed_escape_sequences(data: bytes):
+    """A stray ESC or other controls keep the data out of ASCII."""
+    assert detect_ascii(data) is None
+
+
+def test_undecodable_iso2022_text_is_not_ascii():
+    """ESC $ starts a multi-byte character set, not a terminal sequence.
+
+    The circled digits common in Japanese mail are vendor characters that
+    Python's ISO-2022-JP codecs reject, so the escape stage gives no answer.
+    """
+    circled_one = b"\x1b$B\x2d\x21\x1b(B "
+    data = (circled_one + "予算の確認\n".encode("iso2022_jp")) * 5
+    assert detect_ascii(data) is None
+    assert chardet.detect(data)["encoding"] is None
+
+
+def test_detect_ansi_colored_log_end_to_end():
+    """A colored log detects as ascii text, not as binary."""
+    log = b"".join(
+        b"\x1b[32mINFO\x1b[0m starting server on port 8080, "
+        b"handling requests normally\n"
+        for _ in range(20)
+    )
+    result = chardet.detect(log)
+    assert result["encoding"] == "ascii"
+    assert result["confidence"] == 0.99
+    assert result["mime_type"] == "text/plain"
