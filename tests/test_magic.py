@@ -81,6 +81,14 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"\x00\x00\x00\x1cftyp" + b"mif1" + b"\x00" * 16, "image/heif"),
         # Canon CR3 raw photo
         (b"\x00\x00\x00\x18ftypcrx \x00\x00\x00\x01crx isom", "image/x-canon-cr3"),
+        # Canon Cinema RAW Light video, which has the same brand
+        (
+            b"\x00\x00\x00\x18ftypcrx \x00\x00\x00\x01crx isom"
+            b"\x00\x00\x41\x20moov\x00\x00\x2a\x80uuid"
+            b"\x85\xc0\xb6\x87\x82\x0f\x11\xe0\x81\x11\xf4\xce\x46\x2b\x6a\x48"
+            b"\x00\x00\x00\x26CNCVCanonCRM0001/02.09.00/00.00.00",
+            "video/mp4",
+        ),
         # Audio/Video
         (b"ID3" + b"\x00" * 10, "audio/mpeg"),
         (b"MThd" + b"\x00" * 10, "audio/midi"),
