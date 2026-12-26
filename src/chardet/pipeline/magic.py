@@ -41,6 +41,7 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"ID3", "audio/mpeg"),
     (b"MThd", "audio/midi"),
     (b"OggS", "audio/ogg"),
+    (b"RF64\xff\xff\xff\xffWAVEds64", "audio/wav"),
     (b"fLaC", "audio/flac"),
     (b"\x1a\x45\xdf\xa3", "video/webm"),
     (b"FLV\x01", "video/x-flv"),
@@ -276,6 +277,11 @@ _FTYP_MAX_TRUNCATED_BOX_SIZE = 1024
 _FTYP_AVIF_BRANDS: frozenset[bytes] = frozenset({b"avif", b"avis"})
 _FTYP_HEIC_BRANDS: frozenset[bytes] = frozenset({b"heic", b"heix"})
 _FTYP_HEIF_BRANDS: frozenset[bytes] = frozenset({b"mif1", b"msf1"})
+# Canon puts the "crx " brand on CR3 photos and on Cinema RAW Light video
+# (.crm).  The codec version string, at the same offset in both, differs.
+_FTYP_CR3_BRAND = b"crx "
+_CRM_CODEC = b"CanonCRM"
+_CANON_CODEC_OFFSET = 64
 _FTYP_AUDIO_BRANDS: frozenset[bytes] = frozenset({b"M4A ", b"M4B ", b"F4A "})
 _FTYP_QUICKTIME_BRANDS: frozenset[bytes] = frozenset({b"qt  "})
 
@@ -450,6 +456,10 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
                 return _make_result("image/heic")
             if brand in _FTYP_HEIF_BRANDS:
                 return _make_result("image/heif")
+            if brand == _FTYP_CR3_BRAND and not data.startswith(
+                _CRM_CODEC, _CANON_CODEC_OFFSET
+            ):
+                return _make_result("image/x-canon-cr3")
             if brand in _FTYP_AUDIO_BRANDS:
                 return _make_result("audio/mp4")
             if brand in _FTYP_QUICKTIME_BRANDS:
@@ -541,6 +551,21 @@ def detect_magic(data: bytes) -> DetectionResult | None:
     return _detect_magic(data, _NON_TEXT_ASCII)
 
 
+def _is_gzip_header(data: bytes) -> bool:
+    """Check for a whole gzip member header (RFC 1952), not just ``1f 8b``.
+
+    The two magic bytes alone can start UTF-16 text.  A deflate method (8),
+    clear reserved flag bits, and a deflate XFL value (0, 2 or 4) cannot all
+    be met by chance in ordinary text.
+    """
+    return (
+        data.startswith(b"\x1f\x8b\x08")
+        and len(data) >= 10
+        and data[3] & 0xE0 == 0
+        and data[8] in (0, 2, 4)
+    )
+
+
 def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
     """Check data that reads as BOM-less UTF-16 or UTF-32 for a signature.
 
@@ -553,7 +578,7 @@ def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
     :returns: The :func:`detect_magic` result, or ``None`` when there is no
         signature or the text reading should stand.
     """
-    if data.startswith(_WIDE_TEXT_PREFIXES):
+    if data.startswith(_WIDE_TEXT_PREFIXES) and not _is_gzip_header(data):
         return None
     return detect_magic(data)
 

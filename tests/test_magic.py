@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import io
 import plistlib
 import struct
@@ -79,6 +80,16 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"\x00\x00\x00\x1cftyp" + b"heic" + b"\x00" * 16, "image/heic"),
         (b"\x00\x00\x00\x1cftyp" + b"heix" + b"\x00" * 16, "image/heic"),
         (b"\x00\x00\x00\x1cftyp" + b"mif1" + b"\x00" * 16, "image/heif"),
+        # Canon CR3 raw photo
+        (b"\x00\x00\x00\x18ftypcrx \x00\x00\x00\x01crx isom", "image/x-canon-cr3"),
+        # Canon Cinema RAW Light video, which has the same brand
+        (
+            b"\x00\x00\x00\x18ftypcrx \x00\x00\x00\x01crx isom"
+            b"\x00\x00\x41\x20moov\x00\x00\x2a\x80uuid"
+            b"\x85\xc0\xb6\x87\x82\x0f\x11\xe0\x81\x11\xf4\xce\x46\x2b\x6a\x48"
+            b"\x00\x00\x00\x26CNCVCanonCRM0001/02.09.00/00.00.00",
+            "video/mp4",
+        ),
         # Audio/Video
         (b"ID3" + b"\x00" * 10, "audio/mpeg"),
         (b"MThd" + b"\x00" * 10, "audio/midi"),
@@ -90,6 +101,7 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"OggS" + b"\x00" * 10, "audio/ogg"),
         (b"fLaC" + b"\x00" * 10, "audio/flac"),
         (b"RIFF\x00\x00\x00\x00WAVE", "audio/wav"),
+        (b"RF64\xff\xff\xff\xffWAVEds64", "audio/wav"),
         (b"RIFF\x00\x00\x00\x00AVI ", "video/x-msvideo"),
         (b"FORM\x00\x00\x00\x00AIFF", "audio/aiff"),
         (b"FORM\x00\x00\x00\x00AIFC", "audio/aiff"),
@@ -270,6 +282,7 @@ def test_detect_magic_ftyp_text_false_positive() -> None:
         b"8BPS opens a PSD file.\n",
         b"qoif opens a QOI file.\n",
         b"dex\nfiles hold Android bytecode.\n",
+        b"RF64 extends WAVE for large recordings.\n",
         b"fLaC is lossless audio.\n",
         b"icns files hold Mac icons.\n",
         b"ttcf opens a font collection.\n",
@@ -745,3 +758,18 @@ class TestZipSubtypeDetection:
         result = detect_magic(data)
         assert result is not None
         assert result.mime_type == "application/zip"
+
+
+@pytest.mark.parametrize("level", [1, 6, 9])
+def test_small_gzip_file_is_not_utf16_text(level: int) -> None:
+    data = gzip.compress(b"hello world\n", compresslevel=level, mtime=0)
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/gzip"
+
+
+def test_utf16_text_starting_with_gzip_magic_stays_text() -> None:
+    text = "\u8b1f" + "plain english words follow here. " * 3
+    result = chardet.detect(text.encode("utf-16-le"))
+    assert result["mime_type"] == "text/plain"
+    assert result["encoding"] == "utf-16-le"
