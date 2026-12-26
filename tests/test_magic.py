@@ -79,6 +79,8 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"\x00\x00\x00\x1cftyp" + b"heic" + b"\x00" * 16, "image/heic"),
         (b"\x00\x00\x00\x1cftyp" + b"heix" + b"\x00" * 16, "image/heic"),
         (b"\x00\x00\x00\x1cftyp" + b"mif1" + b"\x00" * 16, "image/heif"),
+        # Canon CR3 raw photo
+        (b"\x00\x00\x00\x18ftypcrx \x00\x00\x00\x01crx isom", "image/x-canon-cr3"),
         # Audio/Video
         (b"ID3" + b"\x00" * 10, "audio/mpeg"),
         (b"MThd" + b"\x00" * 10, "audio/midi"),
