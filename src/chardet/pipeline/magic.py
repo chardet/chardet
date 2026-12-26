@@ -112,6 +112,13 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"\x00\x01\x00\x00", "font/ttf"),
 )
 
+# The same entries grouped by first byte, each group in table order.  Only
+# the group for the file's first byte is tried, so a new entry costs nothing
+# for files that start with another byte.
+_MAGIC_BY_FIRST_BYTE: dict[int, list[tuple[bytes, str]]] = {}
+for _entry in _MAGIC_NUMBERS:
+    _MAGIC_BY_FIRST_BYTE.setdefault(_entry[0][0], []).append(_entry)
+
 # Signatures of four printable bytes or fewer ("MZ", "ID3", "OTTO") can
 # also be the first word of a text file.  Real files in these formats put
 # a null or other control byte in the fixed header fields right after the
@@ -512,7 +519,7 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         return _make_result("application/x-pcapng")
 
     # Fixed-offset magic numbers (all at offset 0)
-    for prefix, mime in _MAGIC_NUMBERS:
+    for prefix, mime in _MAGIC_BY_FIRST_BYTE.get(data[0], ()):
         if data.startswith(prefix):
             if (
                 prefix in _TEXT_PLAUSIBLE_PREFIXES
