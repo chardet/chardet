@@ -24,6 +24,8 @@ Unreleased
 
 - Small gzip files no longer come back as UTF-16 text.  Their null bytes
   could pass for UTF-16, as ``hello world`` compressed with ``gzip`` did.
+  (`Mark Colley <https://github.com/M-Colley>`_,
+  `#502 <https://github.com/chardet/chardet/pull/502>`_)
 - Binary property lists, compiled gettext catalogs (``.mo``), static
   libraries, and ``.nib`` files no longer come back as text.  Their null
   bytes could pass for UTF-16.
