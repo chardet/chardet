@@ -149,8 +149,9 @@ class UniversalDetector:
         if not self._closed:
             self._closed = True
             data = bytes(self._buffer)
+            self._buffer = bytearray()
             results = self._request.run(data, input_truncated=self._input_truncated)
-            # The buffer never exceeds max_bytes, so it is the whole window.
+            # The snapshot never exceeds max_bytes, so it is the whole window.
             self._result = self._request.render(results, data)[0]
             self._done = True
         return self.result
