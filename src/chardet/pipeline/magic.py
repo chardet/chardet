@@ -41,6 +41,7 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"ID3", "audio/mpeg"),
     (b"MThd", "audio/midi"),
     (b"OggS", "audio/ogg"),
+    (b"RF64\xff\xff\xff\xffWAVEds64", "audio/wav"),
     (b"fLaC", "audio/flac"),
     (b"\x1a\x45\xdf\xa3", "video/webm"),
     (b"FLV\x01", "video/x-flv"),
