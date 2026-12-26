@@ -493,7 +493,9 @@ def test_tar_header_stamped_into_another_format(data: bytes, mime_type: str) -> 
     assert result.mime_type == mime_type
 
 
-def _make_zip_local_entry(filename: bytes, content: bytes = b"") -> bytes:
+def _make_zip_local_entry(
+    filename: bytes, content: bytes = b"", extra: bytes = b""
+) -> bytes:
     """Build a minimal ZIP local file header + content (no compression)."""
     return (
         struct.pack(
@@ -508,9 +510,10 @@ def _make_zip_local_entry(filename: bytes, content: bytes = b"") -> bytes:
             len(content),  # compressed size
             len(content),  # uncompressed size
             len(filename),  # filename length
-            0,  # extra field length
+            len(extra),  # extra field length
         )
         + filename
+        + extra
         + content
     )
 
@@ -668,6 +671,34 @@ class TestZipSubtypeDetection:
         result = detect_magic(data)
         assert result is not None
         assert result.mime_type == "application/vnd.oasis.opendocument.graphics"
+
+    def test_odf_mimetype_must_be_first(self) -> None:
+        data = _make_zip_local_entry(b"content.xml", b"<x/>") + _make_zip_local_entry(
+            b"mimetype", b"application/vnd.oasis.opendocument.text"
+        )
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
+
+    def test_odf_mimetype_must_not_have_extra_field(self) -> None:
+        data = _make_zip_local_entry(
+            b"mimetype",
+            b"application/vnd.oasis.opendocument.text",
+            extra=b"UT\x05\x00\x01\x00\x00\x00\x00",
+        )
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
+
+    def test_epub_mimetype_must_not_have_extra_field(self) -> None:
+        data = _make_zip_local_entry(
+            b"mimetype",
+            b"application/epub+zip",
+            extra=b"UT\x05\x00\x01\x00\x00\x00\x00",
+        )
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
 
     # --- False positive resistance ---
 

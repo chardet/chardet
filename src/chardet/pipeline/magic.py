@@ -326,16 +326,20 @@ def _classify_zip(data: bytes) -> str:
             if suffix in name:
                 return mime
         # EPUB and OpenDocument store an uncompressed "mimetype" entry.
-        if name == b"mimetype":
+        # Both formats require it to be the first entry, with no extra
+        # field in its local header, so that the media type sits at a
+        # fixed offset.  A "mimetype" entry anywhere else, or with an
+        # extra field, is an ordinary file in an ordinary ZIP and must
+        # not name the archive.  The EPUB container.xml fallback above
+        # still covers books whose container sits beyond the scan limit.
+        if name == b"mimetype" and idx == 0 and extra_len == 0:
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
                 content_len = int.from_bytes(scan[idx + 22 : idx + 26], "little")
                 if len(scan) >= content_start + content_len:
                     content = scan[content_start : content_start + content_len]
-                    # EPUB puts this entry first. Its container.xml may be
-                    # beyond the scan limit if a large chapter precedes it.
-                    if idx == 0 and content == b"application/epub+zip":
+                    if content == b"application/epub+zip":
                         return "application/epub+zip"
                     if content in _OPENDOCUMENT_MIMES:
                         return content.decode("ascii")
