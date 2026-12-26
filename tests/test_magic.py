@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import io
 import plistlib
 import struct
@@ -747,3 +748,18 @@ class TestZipSubtypeDetection:
         result = detect_magic(data)
         assert result is not None
         assert result.mime_type == "application/zip"
+
+
+@pytest.mark.parametrize("level", [1, 6, 9])
+def test_small_gzip_file_is_not_utf16_text(level: int) -> None:
+    data = gzip.compress(b"hello world\n", compresslevel=level, mtime=0)
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/gzip"
+
+
+def test_utf16_text_starting_with_gzip_magic_stays_text() -> None:
+    text = "\u8b1f" + "plain english words follow here. " * 3
+    result = chardet.detect(text.encode("utf-16-le"))
+    assert result["mime_type"] == "text/plain"
+    assert result["encoding"] == "utf-16-le"

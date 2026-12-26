@@ -542,6 +542,21 @@ def detect_magic(data: bytes) -> DetectionResult | None:
     return _detect_magic(data, _NON_TEXT_ASCII)
 
 
+def _is_gzip_header(data: bytes) -> bool:
+    """Check for a whole gzip member header (RFC 1952), not just ``1f 8b``.
+
+    The two magic bytes alone can start UTF-16 text.  A deflate method (8),
+    clear reserved flag bits, and a deflate XFL value (0, 2 or 4) cannot all
+    be met by chance in ordinary text.
+    """
+    return (
+        data.startswith(b"\x1f\x8b\x08")
+        and len(data) >= 10
+        and data[3] & 0xE0 == 0
+        and data[8] in (0, 2, 4)
+    )
+
+
 def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
     """Check data that reads as BOM-less UTF-16 or UTF-32 for a signature.
 
@@ -554,7 +569,7 @@ def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
     :returns: The :func:`detect_magic` result, or ``None`` when there is no
         signature or the text reading should stand.
     """
-    if data.startswith(_WIDE_TEXT_PREFIXES):
+    if data.startswith(_WIDE_TEXT_PREFIXES) and not _is_gzip_header(data):
         return None
     return detect_magic(data)
 
