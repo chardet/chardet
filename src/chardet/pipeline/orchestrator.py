@@ -332,7 +332,9 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
     ):
         # A small image or archive can pass for UTF-16, so a file signature
         # gets a say before the answer is final.
-        return [detect_magic_over_wide_text(data) or utf1632_result]
+        return [
+            detect_magic_over_wide_text(data, utf1632_result.encoding) or utf1632_result
+        ]
 
     # Escape-sequence encodings (ISO-2022, HZ-GB-2312, UTF-7): must run
     # before binary detection (ESC is a control byte) and before ASCII
