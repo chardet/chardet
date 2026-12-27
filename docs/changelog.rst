@@ -26,6 +26,11 @@ Unreleased
   200 KB by default.
   (`Yoshihito Shinnaka <https://github.com/lkjsxc>`_,
   `#506 <https://github.com/chardet/chardet/pull/506>`_)
+- The file signature check is more than twice as fast on text, which saves
+  less than 1% of a ``detect()`` call.  Adding a signature no longer slows
+  it down for files that start with a different byte.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#508 <https://github.com/chardet/chardet/pull/508>`_)
 
 **Bug Fixes:**
 
@@ -82,6 +87,11 @@ Unreleased
   (`Mark Colley <https://github.com/M-Colley>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#503 <https://github.com/chardet/chardet/pull/503>`_)
+- 3GP and 3G2 videos are now ``video/3gpp`` and ``video/3gpp2`` instead of
+  ``video/mp4``.
+  (`Salaheddine Naslouby <https://github.com/naslouby-salahe>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#507 <https://github.com/chardet/chardet/pull/507>`_)
 - RF64 recordings, the kind of WAV file used past 4 GB, are now
   ``audio/wav`` instead of ``application/octet-stream``.
   (`waya <https://github.com/wycoding>`_,
