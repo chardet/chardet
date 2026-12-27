@@ -23,6 +23,8 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"MM\x00\x2b", "image/tiff"),
     (b"II\x2b\x00", "image/tiff"),
     (b"8BPS", "image/vnd.adobe.photoshop"),
+    # OpenEXR: the magic number, then the version byte, always 2
+    (b"\x76\x2f\x31\x01\x02", "image/x-exr"),
     (b"qoif", "image/qoi"),
     (b"\xff\xd8\xff", "image/jpeg"),
     # JPEG XL: 12-byte container signature (must precede the 2-byte codestream)
