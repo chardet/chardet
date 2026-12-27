@@ -262,6 +262,26 @@ def _is_valid_utf7_b64(b64_bytes: bytes) -> bool:
     return not prev_high
 
 
+# How far before its opening quote the key of a JSON string is looked for,
+# with room for white space around the colon.
+_JSON_KEY_WINDOW: int = 32
+
+
+def _is_in_source_map_mappings(data: bytes, pos: int) -> bool:
+    """Return True if *pos* is inside the ``mappings`` string of a source map.
+
+    ``"mappings":"AAAA,MAAM;AA+IjE,eAAO"`` is base64 VLQ data (ECMA-426),
+    cut into segments of a few characters by ``,`` and ``;``.  That is too
+    short for ``_is_embedded_in_base64``, and what follows a ``+`` in a
+    segment can decode to a character of a recommended script by accident.
+    """
+    quote = data.rfind(b'"', 0, pos)
+    if quote == -1:
+        return False
+    key = b"".join(data[max(quote - _JSON_KEY_WINDOW, 0) : quote].split())
+    return key.endswith(b'"mappings":')
+
+
 def _is_embedded_in_base64(data: bytes, pos: int) -> bool:
     """Return True if the ``+`` at *pos* is embedded in a base64 stream.
 
@@ -484,6 +504,14 @@ def _has_valid_utf7_sequences(data: bytes, max_start: int, max_end: int) -> bool
                 if not _plausible_lone_unit(unit):
                     start = i
                     continue
+            # Guard F: the VLQ data of a source map is not UTF-7.  The check
+            # comes last and skips the whole string, so that the string is
+            # searched once and not once for each '+' in it.
+            if _is_in_source_map_mappings(data, shift_pos):
+                start = data.find(b'"', i)
+                if start == -1:
+                    return False
+                continue
             return True
         start = max(pos, i)
 

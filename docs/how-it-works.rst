@@ -52,7 +52,8 @@ order:
    unassigned or private-use code point. The file path
    ``pkg-1.0+dfsg/LICENSES/Qt-`` decodes to four scripts, so it stays
    ASCII. A ``+`` inside an email address, as in
-   ``user+detail@example.com``, is never read as a shift.
+   ``user+detail@example.com``, or in the ``mappings`` of a source map is
+   never read as a shift.
 
    A run of one character has no neighbor to share a script with, so
    the character has to be a plausible one by itself. Its script must be
