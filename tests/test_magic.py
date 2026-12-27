@@ -11,6 +11,7 @@ import pytest
 
 import chardet
 from chardet.pipeline.magic import (
+    _MAGIC_NUMBERS,
     _TEXT_GATE_BYTES,
     _TEXT_PLAUSIBLE_PREFIXES,
     detect_magic,
@@ -252,6 +253,16 @@ def test_detect_magic_cafebabe_macho_fat() -> None:
     result = detect_magic(data)
     assert result is not None
     assert result.mime_type == "application/x-mach-binary"
+
+
+@pytest.mark.parametrize(("signature", "mime_type"), _MAGIC_NUMBERS)
+def test_every_signature_in_the_table_is_found(
+    signature: bytes, mime_type: str
+) -> None:
+    """No entry is hidden by an earlier one or by the checks before the table."""
+    result = detect_magic(signature + b"\x00" * 64)
+    assert result is not None
+    assert result.mime_type == mime_type
 
 
 def test_detect_magic_ftyp_text_false_positive() -> None:
