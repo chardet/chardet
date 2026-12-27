@@ -604,6 +604,26 @@ def test_cli_invalid_include_encoding(
     assert "detection failed" in captured.err
 
 
+@pytest.mark.parametrize(
+    "flag", ["-i", "--include-encodings", "-x", "--exclude-encodings"]
+)
+@pytest.mark.parametrize("value", ["", "   "])
+def test_cli_empty_encoding_filter_fails(
+    flag: str,
+    value: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+):
+    """An empty -i/-x value must fail rather than silently disabling the filter."""
+    f = tmp_path / "test.txt"
+    f.write_bytes(b"Hello")
+    with pytest.raises(SystemExit, match="1"):
+        main([flag, value, str(f)])
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "must not be empty" in captured.err
+
+
 _TURKISH = (
     "İstanbul, Türkiye'nin en kalabalık şehri ve ülkenin ekonomik, tarihî "
     "ve kültürel merkezidir. Şehir, Boğaziçi'nin iki yakasına yayılmıştır "

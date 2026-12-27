@@ -72,6 +72,20 @@ ISO_TO_LANGUAGE: dict[str, str] = {
 }
 
 
+def _parse_encoding_list(raw: str | None) -> list[str] | None:
+    """Parse a comma-separated CLI encoding filter.
+
+    Returns ``None`` only when the flag was omitted.  An empty or
+    whitespace-only argument returns ``[]`` so :func:`chardet.detect`
+    rejects it instead of silently disabling the filter.
+    """
+    if raw is None:
+        return None
+    if not raw.strip():
+        return []
+    return [s.strip() for s in raw.split(",")]
+
+
 def _read_stdin(size: int) -> bytes:
     """Read up to *size* bytes from stdin, or raise ``OSError`` if it is closed.
 
@@ -192,16 +206,8 @@ def main(argv: list[str] | None = None) -> None:
         EncodingEra[args.encoding_era.upper()] if args.encoding_era else EncodingEra.ALL
     )
 
-    include = (
-        [s.strip() for s in args.include_encodings.split(",")]
-        if args.include_encodings
-        else None
-    )
-    exclude = (
-        [s.strip() for s in args.exclude_encodings.split(",")]
-        if args.exclude_encodings
-        else None
-    )
+    include = _parse_encoding_list(args.include_encodings)
+    exclude = _parse_encoding_list(args.exclude_encodings)
 
     def detect_bytes(data: bytes) -> DetectionDict:
         return chardet.detect(
