@@ -4,15 +4,17 @@ name: Generated tables updated
 paths:
   - "src/chardet/pipeline/magic.py"
   - "src/chardet/pipeline/markup.py"
+  - "src/chardet/pipeline/orchestrator.py"
   - "src/chardet/registry.py"
 mode: warning
 report: coderabbit
 ---
 
 If the pull request adds, renames, or removes a MIME type, it should also
-change `docs/supported-mime-types.rst`. A new binary type needs an example in
-`scripts/generate_mime_type_table.py`, because the table is generated from
-those.
+change `docs/supported-mime-types.rst`. That table is generated from the lists
+in `scripts/generate_mime_type_table.py`, so a new type has to be added there
+first: `_KNOWN_FORMATS` for binary files, `_ZIP_SUBTYPES` for ZIP-based ones,
+or `_TEXT_MIMES` for text.
 
 If it adds, renames, or removes an encoding, it should also change
 `docs/supported-encodings.rst`.

@@ -25,12 +25,12 @@ reviews:
     # Comments only.  Look at this again after about 20 reviewed PRs.
     auto_approvals:
       enabled: false
-    # CLAUDE.md is read by default.
+    # CLAUDE.md is read by default.  A plain path here would only apply to
+    # files in the same folder, so applyTo covers the whole repo.
     code_guidelines:
       filePatterns:
-        - "CONTEXT.md"
-        - "docs/contributing.rst"
-        - "docs/adr/*.md"
+        - files: "CONTEXT.md, docs/contributing.rst, docs/adr/*.md"
+          applyTo: "**"
   output:
     # Keep the summary out of the contributor's own PR description.
     summary:
