@@ -27,6 +27,7 @@ reviews:
   estimate_code_review_effort: false
   assess_linked_issues: false
   poem: false
+  in_progress_fortune: false
   suggested_labels: false
   auto_apply_labels: false
   suggested_reviewers: false
@@ -94,6 +95,7 @@ reviews:
       enabled: false
 
 chat:
+  art: false
   allow_non_org_members: true
 
 knowledge_base:
