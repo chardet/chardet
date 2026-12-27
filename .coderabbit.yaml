@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v3.json
+#
+# This file is strict: one unknown key and CodeRabbit ignores all of it.
+# Rules in plain words live in .coderabbit/.
+version: 3
+# Settings left out here get CodeRabbit's defaults, not the web UI's values.
+inheritance: false
+
+verify:
+  auto_verify:
+    enabled: false
+
+reviews:
+  behavior:
+    profile: quiet
+    # CodeRabbit skips lock files and .bin files by default.  Naming its exact
+    # pattern without the "!" brings them back.  Once any pattern is listed,
+    # only matching files are reviewed, so the first lines cover the rest.
+    path_filters:
+      - "**"
+      - ".*"
+      - ".*/**"
+      - "**/*.lock"
+      - "**/*.bin"
+    # Comments only.  Look at this again after about 20 reviewed PRs.
+    auto_approvals:
+      enabled: false
+    # CLAUDE.md is read by default.
+    code_guidelines:
+      filePatterns:
+        - "CONTEXT.md"
+        - "docs/contributing.rst"
+        - "docs/adr/*.md"
+  output:
+    # Keep the summary out of the contributor's own PR description.
+    summary:
+      placement: walkthrough
+    agent_fixes: false
+    metadata:
+      labels:
+        mode: "off"
+      reviewers:
+        mode: "off"
+  tools:
+    # CI runs these checks through prek, with pinned versions.
+    ruff:
+      enabled: false
+    flake8:
+      enabled: false
+    pylint:
+      enabled: false
+    yamllint:
+      enabled: false
+    # Prose and Markdown style
+    languagetool:
+      enabled: false
+    markdownlint:
+      enabled: false
+    # Looks for personal data.  The tests are full of names in many languages.
+    presidio:
+      enabled: false
+
+fun:
+  tone_instructions: >-
+    Be brief and use plain words. Contributors are volunteers: say what is
+    wrong and which input shows it, without praise or lecturing. Don't ask for
+    changelog entries.
