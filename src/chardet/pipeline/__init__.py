@@ -11,6 +11,9 @@ from typing import TypedDict
 #: the binary-detection result).
 DETERMINISTIC_CONFIDENCE: float = 0.95
 
+#: Confidence for ``no_match_encoding`` and ``empty_input_encoding`` fallbacks.
+FALLBACK_CONFIDENCE: float = 0.10
+
 #: Byte table for fast non-ASCII counting (C-speed via bytes.translate).
 #: Deleting all bytes >= 0x80 and comparing lengths gives the non-ASCII count.
 HIGH_BYTES: bytes = bytes(range(0x80, 0x100))
