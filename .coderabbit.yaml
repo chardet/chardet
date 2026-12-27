@@ -1,46 +1,79 @@
-# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v3.json
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 #
-# This file is strict: one unknown key and CodeRabbit ignores all of it.
+# This is the version 2 format on purpose.  Version 3 has no keys for slop
+# detection, finishing touches, learnings, or issue enrichment, so a version 3
+# file leaves those at CodeRabbit's defaults.
+#
 # Rules in plain words live in .coderabbit/.
-version: 3
+
 # Settings left out here get CodeRabbit's defaults, not the web UI's values.
 inheritance: false
+
+tone_instructions: >-
+  Be brief and use plain words. Contributors are volunteers: say what is
+  wrong and which input shows it, without praise or lecturing. Don't ask for
+  changelog entries.
 
 verify:
   auto_verify:
     enabled: false
 
 reviews:
-  behavior:
-    profile: quiet
-    # CodeRabbit skips lock files and .bin files by default.  Naming its exact
-    # pattern without the "!" brings them back.  Once any pattern is listed,
-    # only matching files are reviewed, so the first lines cover the rest.
-    path_filters:
-      - "**"
-      - ".*"
-      - ".*/**"
-      - "**/*.lock"
-      - "**/*.bin"
-    # Comments only.  Look at this again after about 20 reviewed PRs.
-    auto_approvals:
+  profile: quiet
+  # Keep the summary out of the contributor's own PR description.
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  assess_linked_issues: false
+  poem: false
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+  enable_prompt_for_ai_agents: false
+  # CodeRabbit skips lock files and .bin files by default.  Naming its exact
+  # pattern without the "!" brings them back.  Once any pattern is listed,
+  # only matching files are reviewed, so the first lines cover the rest.
+  path_filters:
+    - "**"
+    - ".*"
+    - ".*/**"
+    - "**/*.lock"
+    - "**/*.bin"
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: false
+  # Comments only.  Look at this again after about 20 reviewed PRs.
+  auto_approvals:
+    enabled: false
+  slop_detection:
+    enabled: false
+  # CodeRabbit does not write code here.
+  finishing_touches:
+    docstrings:
       enabled: false
-    # CLAUDE.md is read by default.  A plain path here would only apply to
-    # files in the same folder, so applyTo covers the whole repo.
-    code_guidelines:
-      filePatterns:
-        - files: "CONTEXT.md, docs/contributing.rst, docs/adr/*.md"
-          applyTo: "**"
-  output:
-    # Keep the summary out of the contributor's own PR description.
-    summary:
-      placement: walkthrough
-    agent_fixes: false
-    metadata:
-      labels:
-        mode: "off"
-      reviewers:
-        mode: "off"
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+  # Our own checks are in .coderabbit/pre-merge-checks/.
+  pre_merge_checks:
+    docstrings:
+      mode: "off"
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    issue_assessment:
+      mode: "off"
   tools:
     # CI runs these checks through prek, with pinned versions.
     ruff:
@@ -60,8 +93,25 @@ reviews:
     presidio:
       enabled: false
 
-fun:
-  tone_instructions: >-
-    Be brief and use plain words. Contributors are volunteers: say what is
-    wrong and which input shows it, without praise or lecturing. Don't ask for
-    changelog entries.
+chat:
+  allow_non_org_members: true
+
+knowledge_base:
+  # CLAUDE.md is read by default.  A plain path here would only apply to files
+  # in the same folder, so applyTo covers the whole repo.
+  code_guidelines:
+    filePatterns:
+      - files: "CONTEXT.md, docs/contributing.rst, docs/adr/*.md"
+        applyTo: "**"
+  # Anyone can teach CodeRabbit something in a comment, so give us 30 days to
+  # turn it down.
+  learnings:
+    approval_delay: 30
+
+issue_enrichment:
+  auto_enrich:
+    enabled: false
+  planning:
+    enabled: false
+    auto_planning:
+      enabled: false
