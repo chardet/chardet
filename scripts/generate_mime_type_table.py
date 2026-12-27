@@ -23,8 +23,16 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 20, "ftyp brand (M4A)", "Audio"),
     (b"\x00\x00\x00\x14ftypqt  " + b"\x00" * 8, "ftyp brand (qt)", "Video"),
     (b"\x00\x00\x00\x18ftypisom" + b"\x00" * 12, "ftyp brand (isom)", "Video"),
-    (b"\x00\x00\x00\x18ftyp3gp6" + b"\x00" * 12, "ftyp brand (3gp4 through 3gp9)", "Video"),
-    (b"\x00\x00\x00\x18ftyp3g2a" + b"\x00" * 12, "ftyp brand (3g2a)", "Video"),
+    (
+        b"\x00\x00\x00\x18ftyp3gp6" + b"\x00" * 12,
+        "ftyp brand (3gp4 through 3gp9)",
+        "Video",
+    ),
+    (
+        b"\x00\x00\x00\x18ftyp3g2a" + b"\x00" * 12,
+        "ftyp brand (3g2a through 3g2c)",
+        "Video",
+    ),
     # RIFF
     (b"RIFF\x00\x00\x00\x00WEBP", "RIFF subtype (WEBP)", "Images"),
     (b"RIFF\x00\x00\x00\x00WAVE", "RIFF subtype (WAVE)", "Audio"),

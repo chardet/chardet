@@ -293,6 +293,7 @@ _FTYP_AUDIO_BRANDS: frozenset[bytes] = frozenset({b"M4A ", b"M4B ", b"F4A "})
 _FTYP_3GPP_BRANDS: frozenset[bytes] = frozenset(
     {b"3gp4", b"3gp5", b"3gp6", b"3gp7", b"3gp8", b"3gp9"}
 )
+_FTYP_3GPP2_BRANDS: frozenset[bytes] = frozenset({b"3g2a", b"3g2b", b"3g2c"})
 _FTYP_QUICKTIME_BRANDS: frozenset[bytes] = frozenset({b"qt  "})
 
 # Java class file vs Mach-O fat binary — both start with \xca\xfe\xba\xbe.
@@ -474,7 +475,7 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
                 return _make_result("audio/mp4")
             if brand in _FTYP_3GPP_BRANDS:
                 return _make_result("video/3gpp")
-            if brand == b"3g2a":
+            if brand in _FTYP_3GPP2_BRANDS:
                 return _make_result("video/3gpp2")
             if brand in _FTYP_QUICKTIME_BRANDS:
                 return _make_result("video/quicktime")

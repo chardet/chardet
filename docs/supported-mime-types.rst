@@ -175,7 +175,7 @@ identified them, or default to ``text/plain``.
    * - ``video/3gpp``
      - ftyp brand (3gp4 through 3gp9)
    * - ``video/3gpp2``
-     - ftyp brand (3g2a)
+     - ftyp brand (3g2a through 3g2c)
    * - ``video/mj2``
      - JPEG 2000 ftyp brand (mjp2)
    * - ``video/mp4``
