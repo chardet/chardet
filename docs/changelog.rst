@@ -44,6 +44,10 @@ Unreleased
   could pass for UTF-16, as ``hello world`` compressed with ``gzip`` did.
   (`Mark Colley <https://github.com/M-Colley>`_,
   `#502 <https://github.com/chardet/chardet/pull/502>`_)
+- Small ``.ico`` files no longer come back as UTF-16 text, and neither does
+  the start of a TrueType font or icon.
+  (`JING Huihao <https://github.com/Egbertjing>`_,
+  `#510 <https://github.com/chardet/chardet/pull/510>`_)
 - Binary property lists, compiled gettext catalogs (``.mo``), static
   libraries, and ``.nib`` files no longer come back as text.  Their null
   bytes could pass for UTF-16.
@@ -100,6 +104,10 @@ Unreleased
   ``image/tiff`` instead of ``application/octet-stream``.
   (`baimo <https://github.com/baimocn>`_,
   `#499 <https://github.com/chardet/chardet/pull/499>`_)
+- A ZIP with Python packages in a subfolder, like an AWS Lambda layer, no
+  longer comes back as a wheel.
+  (`Sangram More <https://github.com/metraflaxtech-png>`_,
+  `#509 <https://github.com/chardet/chardet/pull/509>`_)
 - The first few bytes of an MP4, MOV, HEIC, or AVIF file are now enough
   to recognize it.  When the input ended inside the ``ftyp`` box, it could
   come back as UTF-16 text.
