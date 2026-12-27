@@ -16,6 +16,7 @@ from chardet.pipeline.escape import (
     _has_valid_utf7_sequences,
     _is_email_subaddress,
     _is_embedded_in_base64,
+    _is_in_source_map_mappings,
     _is_valid_utf7_b64,
     _plausible_lone_unit,
     detect_escape_encoding,
@@ -845,3 +846,55 @@ def test_utf7_lone_vietnamese_letter_is_utf7() -> None:
     data = "item \u1ec7 done".encode("utf-7")
     assert data == b"item +Hsc done"
     assert detect(data)["encoding"] == "utf-7"
+
+
+@pytest.mark.parametrize(
+    "mappings",
+    [
+        b"AAAA,MAAM,WAAW,KAAK;IACpB,KAAK,EAAE,MAAM,CAAC;AA+IjE,eAAO",  # tsc
+        b"AAAA,MAAM,MAAM,GAAG,CA+BrE",  # tsc, the last segment
+        b";;;;+BAEgBA;;;eAAAA",  # swc, in Next.js
+    ],
+)
+@pytest.mark.parametrize("key", [b'"mappings":', b'"mappings" : \n '])
+def test_utf7_rejects_source_map_mappings(key: bytes, mappings: bytes) -> None:
+    """A ``+`` in the VLQ data of a source map is not a shift.
+
+    ``+IjE`` decodes to an integral sign, ``+BrE`` to an Arabic letter, and
+    ``+BAEgBA`` to a Cyrillic letter and a space.
+    """
+    data = b'{"version":3,"sources":["a.ts"],"names":[],' + key
+    data += b'"' + mappings + b'"}'
+    assert detect_escape_encoding(data) is None
+    assert detect(data)["encoding"] == "ascii"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (b'"mappings":"AA+', True),
+        (b'"mappings"\t:\r\n"+', True),
+        (b'"mappings":"AA","names":["+', False),  # a later string
+        (b'"mapping":"AA+', False),
+        (b"mappings:AA+", False),  # no quotes at all
+        (b"+", False),
+    ],
+)
+def test_is_in_source_map_mappings(data: bytes, *, expected: bool) -> None:
+    assert _is_in_source_map_mappings(data, len(data) - 1) is expected
+
+
+def test_utf7_source_map_leaves_other_runs_alone() -> None:
+    """A real shifted run after the mappings still counts."""
+    data = b'{"mappings":"AA+IjE,eAAO","file":"+BD8EQAQ4BDIENQRC-"}'
+    assert detect(data)["encoding"] == "utf-7"
+    # cut off inside the mappings, as the examination window can do
+    assert detect(data[:20])["encoding"] == "ascii"
+
+
+def test_utf7_source_map_check_is_linear() -> None:
+    """The mappings are searched once, not once for each ``+`` in them."""
+    data = b'{"mappings":"' + b";AA+IjE" * 150_000 + b'"}'
+    start = time.perf_counter()
+    assert not _has_valid_utf7_sequences(data, len(data), len(data))
+    assert time.perf_counter() - start < 1.0
