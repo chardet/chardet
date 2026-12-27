@@ -257,12 +257,6 @@ _ZIP_FILENAMES: dict[bytes, str] = {
     b"META-INF/container.xml": "application/epub+zip",
 }
 
-# Filename suffix → MIME type (checked against each entry's filename)
-_ZIP_FILENAME_SUFFIXES: tuple[tuple[bytes, str], ...] = (
-    # Python wheels: entries like "package-1.0.dist-info/WHEEL"
-    (b".dist-info/", "application/x-wheel+zip"),
-)
-
 # OpenDocument MIME types recognized in the "mimetype" entry content.
 _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
     {
@@ -309,7 +303,7 @@ def _classify_zip(data: bytes) -> str:
 
     Scans for local file header signatures within the first
     ``_ZIP_SCAN_LIMIT`` bytes.  For each entry, checks the filename
-    against known prefixes/suffixes, and for ``mimetype`` entries reads
+    against known format markers, and for ``mimetype`` entries reads
     the uncompressed content to detect EPUB and OpenDocument formats.
 
     **Limitation:** when an entry has the data-descriptor flag (bit 3)
@@ -338,10 +332,11 @@ def _classify_zip(data: bytes) -> str:
         exact_mime = _ZIP_FILENAMES.get(name)
         if exact_mime is not None:
             return exact_mime
-        # Check filename suffixes
-        for suffix, mime in _ZIP_FILENAME_SUFFIXES:
-            if suffix in name:
-                return mime
+        # A wheel's metadata directory is at the archive root, not nested
+        # inside a directory such as a packaged virtual environment.
+        directory, separator, _ = name.partition(b"/")
+        if separator and directory.endswith(b".dist-info"):
+            return "application/x-wheel+zip"
         # EPUB and OpenDocument store an uncompressed "mimetype" entry.
         if name == b"mimetype":
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
