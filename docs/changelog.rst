@@ -59,6 +59,11 @@ Unreleased
   (`RayT <https://github.com/Jelly-RayTian>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#492 <https://github.com/chardet/chardet/pull/492>`_)
+- ``chardetect -i ""`` and ``chardetect -x ""`` now fail with an error.  An
+  empty value used to turn the filter off without saying so.  A script with
+  nothing to filter should leave the option out.
+  (`daTuzzo <https://github.com/daTuzzo>`_,
+  `#513 <https://github.com/chardet/chardet/pull/513>`_)
 - Passing one name instead of a list, as in
   ``include_encodings="utf-8"``, now raises a ``ValueError`` that says so
   and shows the list to pass.  The old error complained about an unknown
@@ -104,6 +109,10 @@ Unreleased
   ``image/tiff`` instead of ``application/octet-stream``.
   (`baimo <https://github.com/baimocn>`_,
   `#499 <https://github.com/chardet/chardet/pull/499>`_)
+- OpenEXR images, the HDR format used in film and visual effects, are now
+  ``image/x-exr`` instead of ``application/octet-stream``.
+  (`baimo <https://github.com/baimocn>`_,
+  `#511 <https://github.com/chardet/chardet/pull/511>`_)
 - A ZIP with Python packages in a subfolder, like an AWS Lambda layer, no
   longer comes back as a wheel.
   (`Sangram More <https://github.com/metraflaxtech-png>`_,
