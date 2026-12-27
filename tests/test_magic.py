@@ -664,6 +664,20 @@ class TestZipSubtypeDetection:
         assert result is not None
         assert result.mime_type == "application/x-wheel+zip"
 
+    def test_nested_dist_info_is_plain_zip(self) -> None:
+        """A zipped virtual environment is not a wheel archive."""
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr(
+                "venv/lib/python3.12/site-packages/demo-1.0.dist-info/WHEEL",
+                "Wheel-Version: 1.0\n",
+            )
+        data = output.getvalue()
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
+        assert chardet.detect(data)["mime_type"] == "application/zip"
+
     # --- OpenDocument ---
 
     def test_odt_detected(self) -> None:
