@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import plistlib
+import struct
 import tarfile
 import zipfile
 
@@ -67,6 +68,17 @@ def test_detect_png_returns_mime_type() -> None:
     assert result["mime_type"] == "image/png"
 
 
+def _small_ico() -> bytes:
+    """Return an icon that holds a one-color 16x16 PNG."""
+    png = bytes.fromhex(
+        "89504e470d0a1a0a0000000d4948445200000010000000100103000000253d6d"
+        "2200000003504c5445000000a77a3dda0000000f4944415478da63fccfc0c440"
+        "0202003201011fe03658570000000049454e44ae426082"
+    )
+    entry = struct.pack("<4B2H2I", 16, 16, 0, 0, 1, 8, len(png), 22)
+    return struct.pack("<3H", 0, 1, 1) + entry + png
+
+
 def _small_zip() -> bytes:
     """Return a ZIP of one uncompressed file whose local header reads as UTF-16."""
     buffer = io.BytesIO()
@@ -88,6 +100,7 @@ _FILES_THAT_READ_AS_UTF16 = {
         "47494638396108000800810000ffffffffffff9999999999992c000000000800"
         "08000002024c01003b"
     ),
+    "image/vnd.microsoft.icon": _small_ico(),
     "application/zip": _small_zip(),
     # The binary form of a localized .strings file.
     "application/x-bplist": plistlib.dumps(

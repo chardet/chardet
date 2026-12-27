@@ -157,6 +157,11 @@ _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\xff\x0a",  # U+FF0A FULLWIDTH ASTERISK in UTF-16-BE
     b"\x1f\x8b",  # a CJK ideograph in UTF-16-LE, Greek in UTF-16-BE
     b"MZ",  # a CJK ideograph in either byte order
+)
+
+# The ICO and TrueType signatures are one letter in UTF-32 only.  In UTF-16
+# each is two characters, one of them U+0000, which no text starts with.
+_UTF32_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\x00\x00\x01\x00",  # U+0100, the Latvian capital A, in UTF-32-BE
     b"\x00\x01\x00\x00",  # the same letter in UTF-32-LE
 )
@@ -581,7 +586,7 @@ def _is_gzip_header(data: bytes) -> bool:
     )
 
 
-def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
+def detect_magic_over_wide_text(data: bytes, encoding: str) -> DetectionResult | None:
     """Check data that reads as BOM-less UTF-16 or UTF-32 for a signature.
 
     The null bytes in a small PNG, GIF or ZIP can look like UTF-16, and most
@@ -590,10 +595,13 @@ def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
     ordinary UTF-16 or UTF-32 text can start with.
 
     :param data: The raw byte data to examine.
+    :param encoding: The UTF-16 or UTF-32 name the data reads as.
     :returns: The :func:`detect_magic` result, or ``None`` when there is no
         signature or the text reading should stand.
     """
     if data.startswith(_WIDE_TEXT_PREFIXES) and not _is_gzip_header(data):
+        return None
+    if encoding.startswith("utf-32") and data.startswith(_UTF32_TEXT_PREFIXES):
         return None
     return detect_magic(data)
 
