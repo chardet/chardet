@@ -262,24 +262,34 @@ def _is_valid_utf7_b64(b64_bytes: bytes) -> bool:
     return not prev_high
 
 
+# The bytes of the ``mappings`` in a source map: base64 VLQ segments (ECMA-426).
+_SOURCE_MAP_MAPPINGS: bytes = _B64_CHARS + b",;"
 # How far before its opening quote the key of a JSON string is looked for,
 # with room for white space around the colon.
 _JSON_KEY_WINDOW: int = 32
 
 
-def _is_in_source_map_mappings(data: bytes, pos: int) -> bool:
-    """Return True if *pos* is inside the ``mappings`` string of a source map.
+def _source_map_mappings_end(data: bytes, pos: int) -> int:
+    """Return the end of the source map ``mappings`` around *pos*, or -1.
 
-    ``"mappings":"AAAA,MAAM;AA+IjE,eAAO"`` is base64 VLQ data (ECMA-426),
-    cut into segments of a few characters by ``,`` and ``;``.  That is too
-    short for ``_is_embedded_in_base64``, and what follows a ``+`` in a
-    segment can decode to a character of a recommended script by accident.
+    In ``"mappings":"AAAA,MAAM;AA+IjE,eAAO"``, ``,`` and ``;`` cut the base64
+    data into segments of a few characters.  That is too short for
+    ``_is_embedded_in_base64``, and what follows a ``+`` in a segment can
+    decode to a character of a recommended script by accident.  A string with
+    any other byte in it, like a space, is not the ``mappings`` of a source map.
     """
     quote = data.rfind(b'"', 0, pos)
     if quote == -1:
-        return False
+        return -1
     key = b"".join(data[max(quote - _JSON_KEY_WINDOW, 0) : quote].split())
-    return key.endswith(b'"mappings":')
+    if not key.endswith(b'"mappings":'):
+        return -1
+    end = data.find(b'"', pos)
+    if end == -1:
+        end = len(data)
+    if data[quote + 1 : end].translate(None, _SOURCE_MAP_MAPPINGS):
+        return -1
+    return end
 
 
 def _is_embedded_in_base64(data: bytes, pos: int) -> bool:
@@ -507,10 +517,9 @@ def _has_valid_utf7_sequences(data: bytes, max_start: int, max_end: int) -> bool
             # Guard F: the VLQ data of a source map is not UTF-7.  The check
             # comes last and skips the whole string, so that the string is
             # searched once and not once for each '+' in it.
-            if _is_in_source_map_mappings(data, shift_pos):
-                start = data.find(b'"', i)
-                if start == -1:
-                    return False
+            mappings_end = _source_map_mappings_end(data, shift_pos)
+            if mappings_end != -1:
+                start = mappings_end
                 continue
             return True
         start = max(pos, i)

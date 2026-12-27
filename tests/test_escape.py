@@ -16,9 +16,9 @@ from chardet.pipeline.escape import (
     _has_valid_utf7_sequences,
     _is_email_subaddress,
     _is_embedded_in_base64,
-    _is_in_source_map_mappings,
     _is_valid_utf7_b64,
     _plausible_lone_unit,
+    _source_map_mappings_end,
     detect_escape_encoding,
 )
 
@@ -870,18 +870,31 @@ def test_utf7_rejects_source_map_mappings(key: bytes, mappings: bytes) -> None:
 
 
 @pytest.mark.parametrize(
-    ("data", "expected"),
+    ("data", "end"),
     [
-        (b'"mappings":"AA+', True),
-        (b'"mappings"\t:\r\n"+', True),
-        (b'"mappings":"AA","names":["+', False),  # a later string
-        (b'"mapping":"AA+', False),
-        (b"mappings:AA+", False),  # no quotes at all
-        (b"+", False),
+        (b'"mappings":"AA+IjE,eAAO","x":1', 23),
+        (b'"mappings"\t:\r\n"+BrE"', 19),
+        (b'"mappings":"AA+IjE', 18),  # cut off by the examination window
+        (b'"mappings":"AA","names":["+BrE"]', -1),  # a later string
+        (b'"mapping":"AA+IjE"', -1),
+        (b'"mappings":"AA +IjE"', -1),  # a space is no VLQ data
+        (b'"mappings":"AA+IjE."', -1),
+        (b"mappings:AA+IjE", -1),  # no quotes at all
     ],
 )
-def test_is_in_source_map_mappings(data: bytes, *, expected: bool) -> None:
-    assert _is_in_source_map_mappings(data, len(data) - 1) is expected
+def test_source_map_mappings_end(data: bytes, end: int) -> None:
+    assert _source_map_mappings_end(data, data.index(b"+")) == end
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'The field "mappings": "Bonjour \u00e0 tous" is shown here.',
+        '{"mappings": "\u00e0 bient\u00f4t"}',
+    ],
+)
+def test_utf7_text_under_a_mappings_key_is_utf7(text: str) -> None:
+    assert detect(text.encode("utf-7"))["encoding"] == "utf-7"
 
 
 def test_utf7_source_map_leaves_other_runs_alone() -> None:
