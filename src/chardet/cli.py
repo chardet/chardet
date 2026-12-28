@@ -14,7 +14,16 @@ from chardet._utils import DEFAULT_MAX_BYTES
 from chardet.enums import EncodingEra
 from chardet.pipeline import DetectionDict
 
-_ERA_NAMES = [e.name.lower() for e in EncodingEra if e.bit_count() == 1] + ["all"]
+def _safe_label(label: str) -> str:
+    return "".join(
+        f"\\x{ord(char):02x}"
+        if ord(char) < 0x20 or 0x7F <= ord(char) <= 0x9F
+        else char
+        for char in label
+    )
+    
+    
+    _ERA_NAMES = [e.name.lower() for e in EncodingEra if e.bit_count() == 1] + ["all"]
 
 #: Mapping from ISO 639-1 language codes to English names.
 #: Includes ``"und"`` (ISO 639-3 "Undetermined") for use when language is unknown.
@@ -116,7 +125,7 @@ def _print_result(
             desc += f" {iso} ({name})"
         if mime_type:
             desc += f" {result['mime_type'] or 'application/octet-stream'}"
-        line = f"{label}: {desc} with confidence {result['confidence']}"
+        line = f"{_safe_label(label)}: {desc} with confidence {result['confidence']}"
         try:
             print(line)
         except UnicodeEncodeError:
@@ -261,13 +270,19 @@ def _run(
                 with Path(filepath).open("rb") as f:
                     data = f.read(DEFAULT_MAX_BYTES + 1)
         except OSError as e:
-            print(f"chardetect: {label}: {e}", file=sys.stderr)
+            detail = _safe_label(e.strerror or str(e))
+            print(f"chardetect: {_safe_label(label)}: {detail}", file=sys.stderr)
             errors += 1
             continue
         try:
             result = detect_bytes(data)
         except Exception as e:  # noqa: BLE001
-            print(f"chardetect: {label}: detection failed: {e}", file=sys.stderr)
+            detail = _safe_label(str(e))
+            print(
+                f"chardetect: {_safe_label(label)}: "
+                f"detection failed: {detail}",
+                file=sys.stderr,
+            )
             errors += 1
             continue
         _print_result(
