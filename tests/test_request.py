@@ -177,6 +177,15 @@ def test_render_keeps_low_confidence_results_when_nothing_clears_the_threshold()
     assert [d["encoding"] for d in rendered] == ["Windows-1252"]
 
 
+def test_render_preserves_internal_name_when_low_confidence_result_decodes():
+    """A decodable 0.10 result keeps its internal name when the display codec narrows."""
+    request = DetectionRequest.resolve(no_match_encoding="shift_jis")
+    jis2004_only = "𠀋".encode("shift_jis_2004")
+    results = [DetectionResult("shift_jis_2004", 0.1, "ja", "text/plain")]
+    rendered = request.render(results, jis2004_only)
+    assert rendered[0]["encoding"] == "shift_jis_2004"
+
+
 # ---------------------------------------------------------------------------
 # Whole-window decodes at the public edge
 # ---------------------------------------------------------------------------
