@@ -44,6 +44,11 @@ Unreleased
   could pass for UTF-16, as ``hello world`` compressed with ``gzip`` did.
   (`Mark Colley <https://github.com/M-Colley>`_,
   `#502 <https://github.com/chardet/chardet/pull/502>`_)
+- JavaScript source maps no longer come back as UTF-7.  A ``+`` in their
+  ``mappings`` could pass for the start of a UTF-7 character, which
+  happened to about 1 in 440 real ones.
+  (`Himavanth Karpurapu <https://github.com/himavanthkar>`_,
+  `#515 <https://github.com/chardet/chardet/pull/515>`_)
 - Small ``.ico`` files no longer come back as UTF-16 text, and neither does
   the start of a TrueType font or icon.
   (`JING Huihao <https://github.com/Egbertjing>`_,
@@ -71,6 +76,12 @@ Unreleased
   (`RayT <https://github.com/Jelly-RayTian>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#491 <https://github.com/chardet/chardet/pull/491>`_)
+- ``no_match_encoding="shift_jis"`` now comes back as ``SHIFT_JIS`` when
+  nothing fits, instead of ``shift_jis_2004``.  The same goes for
+  ``euc-jp``, ``big5``, and ``iso-2022-jp``.
+  (`daTuzzo <https://github.com/daTuzzo>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#514 <https://github.com/chardet/chardet/pull/514>`_)
 - ASCII text with form feeds or vertical tabs is ``ascii`` again.  A plain
   text RFC, with a form feed at each page break, came back as
   ``Windows-1252`` at very low confidence.
