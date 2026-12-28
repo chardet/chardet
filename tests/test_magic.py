@@ -666,6 +666,52 @@ class TestZipSubtypeDetection:
         assert result is not None
         assert result.mime_type == "application/x-wheel+zip"
 
+    @pytest.mark.parametrize("compression", [zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED])
+    def test_wheel_detected_after_zip64_entry(self, compression: int) -> None:
+        """A streamed wheel member can use a ZIP64 header even when it is small."""
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", compression=compression) as archive:
+            info = zipfile.ZipInfo("demo/__init__.py")
+            info.compress_type = compression
+            info.extra = struct.pack("<HH", 0xCAFE, 0)
+            with archive.open(info, "w", force_zip64=True) as source:
+                source.write(b'"""Example package."""\n')
+            archive.writestr("demo-1.0.dist-info/WHEEL", "Wheel-Version: 1.0\n")
+        data = output.getvalue()
+        assert chardet.detect(data)["mime_type"] == "application/x-wheel+zip"
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            b"",
+            struct.pack("<HH", 0xCAFE, 8),
+            struct.pack("<HHQ", 0x0001, 8, 5),
+            struct.pack("<HHQQ", 0x0001, 16, 2**64 - 1, 2**64 - 1),
+        ],
+    )
+    def test_zip64_unavailable_entry_data_does_not_scan_payload(
+        self, extra: bytes
+    ) -> None:
+        """Do not scan payloads with missing sizes or data extending past the window."""
+        header = bytearray(_make_zip_local_entry(b"data.bin"))
+        header[18:26] = b"\xff" * 8
+        header[28:30] = len(extra).to_bytes(2, "little")
+        data = bytes(header) + extra + _make_zip_local_entry(b"xl/workbook.xml")
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
+
+    def test_zip64_payload_is_not_scanned_for_entry_names(self) -> None:
+        output = io.BytesIO()
+        with (
+            zipfile.ZipFile(output, "w") as archive,
+            archive.open("data.bin", "w", force_zip64=True) as source,
+        ):
+            source.write(_make_zip_local_entry(b"xl/workbook.xml"))
+        result = detect_magic(output.getvalue())
+        assert result is not None
+        assert result.mime_type == "application/zip"
+
     def test_nested_dist_info_is_plain_zip(self) -> None:
         """A zipped virtual environment is not a wheel archive."""
         output = io.BytesIO()

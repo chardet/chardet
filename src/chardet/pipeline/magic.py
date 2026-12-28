@@ -305,6 +305,25 @@ _CAFEBABE = b"\xca\xfe\xba\xbe"
 _CAFEBABE_MAX_FAT_ARCHES = 20  # no real fat binary exceeds this
 
 
+def _zip64_compressed_size(extra: bytes) -> int | None:
+    """Read the ZIP64 compressed size from a local header's extra fields."""
+    offset = 0
+    while offset + 4 <= len(extra):
+        field_id = int.from_bytes(extra[offset : offset + 2], "little")
+        field_size = int.from_bytes(extra[offset + 2 : offset + 4], "little")
+        start = offset + 4
+        end = start + field_size
+        if end > len(extra):
+            return None
+        if field_id == 0x0001:
+            # A local ZIP64 extra field holds both sizes, uncompressed first.
+            if field_size < 16:
+                return None
+            return int.from_bytes(extra[start + 8 : start + 16], "little")
+        offset = end
+    return None
+
+
 def _classify_zip(data: bytes) -> str:
     """Classify a ZIP file by scanning entry filenames and content.
 
@@ -367,7 +386,16 @@ def _classify_zip(data: bytes) -> str:
         content_size = (
             0 if flags & 0x0008 else int.from_bytes(scan[idx + 18 : idx + 22], "little")
         )
-        offset = name_start + name_len + extra_len + content_size
+        extra_start = name_start + name_len
+        extra_end = extra_start + extra_len
+        if content_size == 0xFFFFFFFF:
+            # ZIP64 puts the actual 64-bit size in the local header's extra
+            # field, even when the entry itself is small (force_zip64).
+            zip64_size = _zip64_compressed_size(scan[extra_start:extra_end])
+            if zip64_size is None or zip64_size > len(scan) - extra_end:
+                break
+            content_size = zip64_size
+        offset = extra_end + content_size
     return "application/zip"
 
 
