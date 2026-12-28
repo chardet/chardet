@@ -23,6 +23,8 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"MM\x00\x2b", "image/tiff"),
     (b"II\x2b\x00", "image/tiff"),
     (b"8BPS", "image/vnd.adobe.photoshop"),
+    # OpenEXR: the magic number, then the version byte, always 2
+    (b"\x76\x2f\x31\x01\x02", "image/x-exr"),
     (b"qoif", "image/qoi"),
     (b"\xff\xd8\xff", "image/jpeg"),
     # JPEG XL: 12-byte container signature (must precede the 2-byte codestream)
@@ -157,6 +159,11 @@ _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\xff\x0a",  # U+FF0A FULLWIDTH ASTERISK in UTF-16-BE
     b"\x1f\x8b",  # a CJK ideograph in UTF-16-LE, Greek in UTF-16-BE
     b"MZ",  # a CJK ideograph in either byte order
+)
+
+# The ICO and TrueType signatures are one letter in UTF-32 only.  In UTF-16
+# each is two characters, one of them U+0000, which no text starts with.
+_UTF32_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\x00\x00\x01\x00",  # U+0100, the Latvian capital A, in UTF-32-BE
     b"\x00\x01\x00\x00",  # the same letter in UTF-32-LE
 )
@@ -257,12 +264,6 @@ _ZIP_FILENAMES: dict[bytes, str] = {
     b"META-INF/container.xml": "application/epub+zip",
 }
 
-# Filename suffix → MIME type (checked against each entry's filename)
-_ZIP_FILENAME_SUFFIXES: tuple[tuple[bytes, str], ...] = (
-    # Python wheels: entries like "package-1.0.dist-info/WHEEL"
-    (b".dist-info/", "application/x-wheel+zip"),
-)
-
 # OpenDocument MIME types recognized in the "mimetype" entry content.
 _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
     {
@@ -316,7 +317,7 @@ def _classify_zip(data: bytes) -> str:
 
     Scans for local file header signatures within the first
     ``_ZIP_SCAN_LIMIT`` bytes.  For each entry, checks the filename
-    against known prefixes/suffixes, and for ``mimetype`` entries reads
+    against known format markers, and for ``mimetype`` entries reads
     the uncompressed content to detect EPUB and OpenDocument formats.
 
     **Limitation:** when an entry has the data-descriptor flag (bit 3)
@@ -345,10 +346,11 @@ def _classify_zip(data: bytes) -> str:
         exact_mime = _ZIP_FILENAMES.get(name)
         if exact_mime is not None:
             return exact_mime
-        # Check filename suffixes
-        for suffix, mime in _ZIP_FILENAME_SUFFIXES:
-            if suffix in name:
-                return mime
+        # A wheel's metadata directory is at the archive root, not nested
+        # inside a directory such as a packaged virtual environment.
+        directory, separator, _ = name.partition(b"/")
+        if separator and directory.endswith(b".dist-info"):
+            return "application/x-wheel+zip"
         # EPUB and OpenDocument store an uncompressed "mimetype" entry.
         if name == b"mimetype":
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
@@ -592,7 +594,7 @@ def _is_gzip_header(data: bytes) -> bool:
     )
 
 
-def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
+def detect_magic_over_wide_text(data: bytes, encoding: str) -> DetectionResult | None:
     """Check data that reads as BOM-less UTF-16 or UTF-32 for a signature.
 
     The null bytes in a small PNG, GIF or ZIP can look like UTF-16, and most
@@ -601,10 +603,13 @@ def detect_magic_over_wide_text(data: bytes) -> DetectionResult | None:
     ordinary UTF-16 or UTF-32 text can start with.
 
     :param data: The raw byte data to examine.
+    :param encoding: The UTF-16 or UTF-32 name the data reads as.
     :returns: The :func:`detect_magic` result, or ``None`` when there is no
         signature or the text reading should stand.
     """
     if data.startswith(_WIDE_TEXT_PREFIXES) and not _is_gzip_header(data):
+        return None
+    if encoding.startswith("utf-32") and data.startswith(_UTF32_TEXT_PREFIXES):
         return None
     return detect_magic(data)
 

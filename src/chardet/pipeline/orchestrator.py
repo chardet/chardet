@@ -12,6 +12,7 @@ from chardet.enums import EncodingEra
 from chardet.pipeline import (
     _NONE_RESULT,
     DETERMINISTIC_CONFIDENCE,
+    FALLBACK_CONFIDENCE,
     HIGH_BYTES,
     DetectionResult,
     PipelineContext,
@@ -83,7 +84,11 @@ def _make_fallback_or_none(
             stacklevel=stacklevel,
         )
         return [_NONE_RESULT]
-    return [DetectionResult(encoding=encoding, confidence=0.10, language=None)]
+    return [
+        DetectionResult(
+            encoding=encoding, confidence=FALLBACK_CONFIDENCE, language=None
+        )
+    ]
 
 
 def _hold_validity_past_cap(
@@ -332,7 +337,9 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
     ):
         # A small image or archive can pass for UTF-16, so a file signature
         # gets a say before the answer is final.
-        return [detect_magic_over_wide_text(data) or utf1632_result]
+        return [
+            detect_magic_over_wide_text(data, utf1632_result.encoding) or utf1632_result
+        ]
 
     # Escape-sequence encodings (ISO-2022, HZ-GB-2312, UTF-7): must run
     # before binary detection (ESC is a control byte) and before ASCII

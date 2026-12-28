@@ -44,6 +44,15 @@ Unreleased
   could pass for UTF-16, as ``hello world`` compressed with ``gzip`` did.
   (`Mark Colley <https://github.com/M-Colley>`_,
   `#502 <https://github.com/chardet/chardet/pull/502>`_)
+- JavaScript source maps no longer come back as UTF-7.  A ``+`` in their
+  ``mappings`` could pass for the start of a UTF-7 character, which
+  happened to about 1 in 440 real ones.
+  (`Himavanth Karpurapu <https://github.com/himavanthkar>`_,
+  `#515 <https://github.com/chardet/chardet/pull/515>`_)
+- Small ``.ico`` files no longer come back as UTF-16 text, and neither does
+  the start of a TrueType font or icon.
+  (`JING Huihao <https://github.com/Egbertjing>`_,
+  `#510 <https://github.com/chardet/chardet/pull/510>`_)
 - Binary property lists, compiled gettext catalogs (``.mo``), static
   libraries, and ``.nib`` files no longer come back as text.  Their null
   bytes could pass for UTF-16.
@@ -55,6 +64,11 @@ Unreleased
   (`RayT <https://github.com/Jelly-RayTian>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#492 <https://github.com/chardet/chardet/pull/492>`_)
+- ``chardetect -i ""`` and ``chardetect -x ""`` now fail with an error.  An
+  empty value used to turn the filter off without saying so.  A script with
+  nothing to filter should leave the option out.
+  (`daTuzzo <https://github.com/daTuzzo>`_,
+  `#513 <https://github.com/chardet/chardet/pull/513>`_)
 - Passing one name instead of a list, as in
   ``include_encodings="utf-8"``, now raises a ``ValueError`` that says so
   and shows the list to pass.  The old error complained about an unknown
@@ -62,6 +76,12 @@ Unreleased
   (`RayT <https://github.com/Jelly-RayTian>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#491 <https://github.com/chardet/chardet/pull/491>`_)
+- ``no_match_encoding="shift_jis"`` now comes back as ``SHIFT_JIS`` when
+  nothing fits, instead of ``shift_jis_2004``.  The same goes for
+  ``euc-jp``, ``big5``, and ``iso-2022-jp``.
+  (`daTuzzo <https://github.com/daTuzzo>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#514 <https://github.com/chardet/chardet/pull/514>`_)
 - ASCII text with form feeds or vertical tabs is ``ascii`` again.  A plain
   text RFC, with a form feed at each page break, came back as
   ``Windows-1252`` at very low confidence.
@@ -100,6 +120,14 @@ Unreleased
   ``image/tiff`` instead of ``application/octet-stream``.
   (`baimo <https://github.com/baimocn>`_,
   `#499 <https://github.com/chardet/chardet/pull/499>`_)
+- OpenEXR images, the HDR format used in film and visual effects, are now
+  ``image/x-exr`` instead of ``application/octet-stream``.
+  (`baimo <https://github.com/baimocn>`_,
+  `#511 <https://github.com/chardet/chardet/pull/511>`_)
+- A ZIP with Python packages in a subfolder, like an AWS Lambda layer, no
+  longer comes back as a wheel.
+  (`Sangram More <https://github.com/metraflaxtech-png>`_,
+  `#509 <https://github.com/chardet/chardet/pull/509>`_)
 - The first few bytes of an MP4, MOV, HEIC, or AVIF file are now enough
   to recognize it.  When the input ended inside the ``ftyp`` box, it could
   come back as UTF-16 text.

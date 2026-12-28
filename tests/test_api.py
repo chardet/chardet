@@ -967,6 +967,76 @@ def test_no_match_encoding_none_reports_no_encoding(api: str):
     assert result == _NO_ENCODING
 
 
+@pytest.mark.parametrize("api", ["detect", "detect_all", "stream"])
+@pytest.mark.parametrize(
+    ("name", "expected_display", "expected_raw"),
+    [
+        ("shift_jis", "SHIFT_JIS", "shift_jis_2004"),
+        ("euc-jp", "EUC-JP", "euc_jis_2004"),
+        ("big5", "Big5", "big5hkscs"),
+        ("iso-2022-jp", "ISO-2022-JP", "iso2022_jp_2"),
+    ],
+)
+def test_no_match_encoding_uses_display_name_for_narrower_codecs(
+    api: str, name: str, expected_display: str, expected_raw: str
+):
+    """``no_match_encoding`` is display-renamed without decode-checking the sentinel."""
+    result = _run_api(
+        api,
+        _UNDECODABLE_AS_ASCII,
+        include_encodings=[name],
+        no_match_encoding=name,
+    )
+    assert result["encoding"] == expected_display
+    assert result["confidence"] == 0.10
+
+    raw_result = _run_api(
+        api,
+        _UNDECODABLE_AS_ASCII,
+        include_encodings=[name],
+        no_match_encoding=name,
+        compat_names=False,
+    )
+    assert raw_result["encoding"] == expected_raw
+
+
+@pytest.mark.parametrize("api", ["detect", "detect_all", "stream"])
+def test_no_match_encoding_still_avoids_the_yen_sign_codec(api: str):
+    """``cp932`` replaces a ``shift_jis_2004`` sentinel when it decodes the data."""
+    data = b"C:\\DOS \x80 x"
+    result = _run_api(
+        api,
+        data,
+        include_encodings=["shift_jis", "cp932"],
+        no_match_encoding="shift_jis",
+        compat_names=False,
+    )
+    assert result["encoding"] == "cp932"
+    assert data.decode("cp932").startswith("C:\\DOS")
+
+
+@pytest.mark.parametrize("api", ["detect", "detect_all", "stream"])
+def test_no_match_encoding_prefer_superset_respects_filters(api: str):
+    """``prefer_superset`` remaps an undecodable ``no_match_encoding`` when allowed."""
+    remapped = _run_api(
+        api,
+        _UNDECODABLE_AS_ASCII,
+        include_encodings=["euc-kr", "cp949"],
+        no_match_encoding="euc-kr",
+        prefer_superset=True,
+    )
+    assert remapped["encoding"] == "CP949"
+
+    kept = _run_api(
+        api,
+        _UNDECODABLE_AS_ASCII,
+        include_encodings=["euc-kr"],
+        no_match_encoding="euc-kr",
+        prefer_superset=True,
+    )
+    assert kept["encoding"] == "EUC-KR"
+
+
 @pytest.mark.parametrize("option", ["empty_input_encoding", "no_match_encoding"])
 def test_none_fallback_leaves_other_results_alone(option: str):
     """A ``None`` fallback changes nothing when the fallback is not reached."""

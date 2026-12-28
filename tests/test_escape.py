@@ -18,6 +18,7 @@ from chardet.pipeline.escape import (
     _is_embedded_in_base64,
     _is_valid_utf7_b64,
     _plausible_lone_unit,
+    _source_map_mappings_end,
     detect_escape_encoding,
 )
 
@@ -845,3 +846,68 @@ def test_utf7_lone_vietnamese_letter_is_utf7() -> None:
     data = "item \u1ec7 done".encode("utf-7")
     assert data == b"item +Hsc done"
     assert detect(data)["encoding"] == "utf-7"
+
+
+@pytest.mark.parametrize(
+    "mappings",
+    [
+        b"AAAA,MAAM,WAAW,KAAK;IACpB,KAAK,EAAE,MAAM,CAAC;AA+IjE,eAAO",  # tsc
+        b"AAAA,MAAM,MAAM,GAAG,CA+BrE",  # tsc, the last segment
+        b";;;;+BAEgBA;;;eAAAA",  # swc, in Next.js
+    ],
+)
+@pytest.mark.parametrize("key", [b'"mappings":', b'"mappings" : \n '])
+def test_utf7_rejects_source_map_mappings(key: bytes, mappings: bytes) -> None:
+    """A ``+`` in the VLQ data of a source map is not a shift.
+
+    ``+IjE`` decodes to an integral sign, ``+BrE`` to an Arabic letter, and
+    ``+BAEgBA`` to a Cyrillic letter and a space.
+    """
+    data = b'{"version":3,"sources":["a.ts"],"names":[],' + key
+    data += b'"' + mappings + b'"}'
+    assert detect_escape_encoding(data) is None
+    assert detect(data)["encoding"] == "ascii"
+
+
+@pytest.mark.parametrize(
+    ("data", "end"),
+    [
+        (b'"mappings":"AA+IjE,eAAO","x":1', 23),
+        (b'"mappings"\t:\r\n"+BrE"', 19),
+        (b'"mappings":"AA+IjE', 18),  # cut off by the examination window
+        (b'"mappings":"AA","names":["+BrE"]', -1),  # a later string
+        (b'"mapping":"AA+IjE"', -1),
+        (b'"mappings":"AA +IjE"', -1),  # a space is no VLQ data
+        (b'"mappings":"AA+IjE."', -1),
+        (b"mappings:AA+IjE", -1),  # no quotes at all
+    ],
+)
+def test_source_map_mappings_end(data: bytes, end: int) -> None:
+    assert _source_map_mappings_end(data, data.index(b"+")) == end
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'The field "mappings": "Bonjour \u00e0 tous" is shown here.',
+        '{"mappings": "\u00e0 bient\u00f4t"}',
+    ],
+)
+def test_utf7_text_under_a_mappings_key_is_utf7(text: str) -> None:
+    assert detect(text.encode("utf-7"))["encoding"] == "utf-7"
+
+
+def test_utf7_source_map_leaves_other_runs_alone() -> None:
+    """A real shifted run after the mappings still counts."""
+    data = b'{"mappings":"AA+IjE,eAAO","file":"+BD8EQAQ4BDIENQRC-"}'
+    assert detect(data)["encoding"] == "utf-7"
+    # cut off inside the mappings, as the examination window can do
+    assert detect(data[:20])["encoding"] == "ascii"
+
+
+def test_utf7_source_map_check_is_linear() -> None:
+    """The mappings are searched once, not once for each ``+`` in them."""
+    data = b'{"mappings":"' + b";AA+IjE" * 150_000 + b'"}'
+    start = time.perf_counter()
+    assert not _has_valid_utf7_sequences(data, len(data), len(data))
+    assert time.perf_counter() - start < 1.0

@@ -59,6 +59,8 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"MM\x00\x2b\x00\x08\x00\x00" + b"\x00" * 7 + b"\x10", "image/tiff"),
         (b"II\x2b\x00\x08\x00\x00\x00\x10" + b"\x00" * 7, "image/tiff"),
         (b"8BPS" + b"\x00" * 8, "image/vnd.adobe.photoshop"),
+        # OpenEXR: magic number, version 2, then the flag bytes
+        (b"\x76\x2f\x31\x01\x02\x00\x00\x00" + b"\x00" * 8, "image/x-exr"),
         (b"qoif" + b"\x00" * 8, "image/qoi"),
         (b"\x00\x00\x01\x00" + b"\x00" * 8, "image/vnd.microsoft.icon"),
         # JPEG XL container (12-byte signature)
@@ -673,6 +675,20 @@ class TestZipSubtypeDetection:
         result = detect_magic(data)
         assert result is not None
         assert result.mime_type == "application/x-wheel+zip"
+
+    def test_nested_dist_info_is_plain_zip(self) -> None:
+        """A zipped virtual environment is not a wheel archive."""
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr(
+                "venv/lib/python3.12/site-packages/demo-1.0.dist-info/WHEEL",
+                "Wheel-Version: 1.0\n",
+            )
+        data = output.getvalue()
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
+        assert chardet.detect(data)["mime_type"] == "application/zip"
 
     # --- OpenDocument ---
 
