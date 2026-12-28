@@ -150,6 +150,7 @@ _CONTENT_CHARSET_RE = re.compile(
 # https://peps.python.org/pep-0263/
 _PEP263_RE = re.compile(rb"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
 _PEP263_BLANK_RE = re.compile(rb"^[ \t\f]*(?:[#\r]|$)")
+_PEP263_LINE_SPLIT_RE = re.compile(rb"\r\n|\r|\n")
 
 # Charset declarations in EBCDIC-encoded markup, matched against a cp037
 # decode of the head.  Letters, digits, and the anchor characters ``<``,
@@ -287,8 +288,9 @@ def _pep263_declaration(data: bytes) -> Declaration | None:
     # PEP 263 requires a '#' comment marker on line 1 or 2.
     if b"#" not in head:
         return None
-    # Python only examines line 2 when line 1 is a comment or blank.
-    lines = head.split(b"\n", 2)
+    # Python only examines line 2 when line 1 is a comment or blank, and
+    # recognizes CR-only line endings alongside LF and CRLF.
+    lines = _PEP263_LINE_SPLIT_RE.split(head, maxsplit=2)
     match = _PEP263_RE.match(lines[0])
     if match is None and len(lines) > 1 and _PEP263_BLANK_RE.match(lines[0]):
         match = _PEP263_RE.match(lines[1])
