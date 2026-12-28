@@ -14,6 +14,7 @@ from chardet._utils import DEFAULT_MAX_BYTES
 from chardet.enums import EncodingEra
 from chardet.pipeline import DetectionDict
 
+
 def _safe_label(label: str) -> str:
     return "".join(
         f"\\x{ord(char):02x}"
@@ -21,9 +22,9 @@ def _safe_label(label: str) -> str:
         else char
         for char in label
     )
-    
-    
-    _ERA_NAMES = [e.name.lower() for e in EncodingEra if e.bit_count() == 1] + ["all"]
+
+
+_ERA_NAMES = [e.name.lower() for e in EncodingEra if e.bit_count() == 1] + ["all"]
 
 #: Mapping from ISO 639-1 language codes to English names.
 #: Includes ``"und"`` (ISO 639-3 "Undetermined") for use when language is unknown.
