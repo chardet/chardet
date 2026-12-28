@@ -1001,6 +1001,21 @@ def test_no_match_encoding_uses_display_name_for_narrower_codecs(
 
 
 @pytest.mark.parametrize("api", ["detect", "detect_all", "stream"])
+def test_no_match_encoding_still_avoids_the_yen_sign_codec(api: str):
+    """``cp932`` replaces a ``shift_jis_2004`` sentinel when it decodes the data."""
+    data = b"C:\\DOS \x80 x"
+    result = _run_api(
+        api,
+        data,
+        include_encodings=["shift_jis", "cp932"],
+        no_match_encoding="shift_jis",
+        compat_names=False,
+    )
+    assert result["encoding"] == "cp932"
+    assert data.decode("cp932").startswith("C:\\DOS")
+
+
+@pytest.mark.parametrize("api", ["detect", "detect_all", "stream"])
 def test_no_match_encoding_prefer_superset_respects_filters(api: str):
     """``prefer_superset`` remaps an undecodable ``no_match_encoding`` when allowed."""
     remapped = _run_api(

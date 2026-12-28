@@ -204,15 +204,17 @@ class DetectionRequest:
             below the threshold too.
         :returns: The rendered dicts, best first.
         """
-        check_window = None if self._is_no_match_fallback(results, window) else window
+        sentinel = self._is_no_match_fallback(results, window)
         if not all_results:
-            return [self._render_one(results[0].to_dict(), check_window)]
+            return [self._render_one(results[0].to_dict(), window, sentinel=sentinel)]
         dicts = [r.to_dict() for r in results]
         if not ignore_threshold:
             filtered = [d for d in dicts if d["confidence"] > MINIMUM_THRESHOLD]
             if filtered:
                 dicts = filtered
-        return self._rank_unique([self._render_one(d, check_window) for d in dicts])
+        return self._rank_unique(
+            [self._render_one(d, window, sentinel=sentinel) for d in dicts]
+        )
 
     def _is_no_match_fallback(
         self, results: list[DetectionResult], window: bytes
@@ -228,19 +230,24 @@ class DetectionRequest:
             return False
         return not decodes_without_error(window, results[0].encoding)
 
-    def _render_one(self, d: DetectionDict, window: bytes | None) -> DetectionDict:
+    def _render_one(
+        self, d: DetectionDict, window: bytes, *, sentinel: bool
+    ) -> DetectionDict:
         """Apply the output remaps to one result dict, in place."""
+        # A sentinel does not decode the window to begin with, so its other
+        # names are not checked against it.
+        checked = None if sentinel else window
         if self.prefer_superset:
             apply_preferred_superset(
                 d,
-                window,
+                checked,
                 include_encodings=self.include_encodings,
                 exclude_encodings=self.exclude_encodings,
                 encoding_era=self.encoding_era,
             )
         if self.compat_names:
-            apply_compat_names(d, window)
-        elif window is not None:
+            apply_compat_names(d, checked)
+        else:
             avoid_yen_sign_codec(
                 d,
                 window,
