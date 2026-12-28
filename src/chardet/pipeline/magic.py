@@ -284,7 +284,8 @@ _FTYP_MAX_TRUNCATED_BOX_SIZE = 1024
 # Brand → MIME type for image ftyp brands.  The HEIC and HEIF brands are
 # the ones the IANA media type registrations name: image/heic covers the
 # multiview (heim) and scalable (heis) still-image brands as well as
-# heic/heix, and the sequence brands have their own media types.
+# heic/heix, and the sequence brands have their own media types.  mif2 is
+# newer than those registrations; MP4RA lists it as a HEIF brand like mif1.
 _FTYP_AVIF_BRANDS: frozenset[bytes] = frozenset({b"avif", b"avis"})
 _FTYP_HEIC_BRANDS: frozenset[bytes] = frozenset({b"heic", b"heix", b"heim", b"heis"})
 _FTYP_HEIC_SEQUENCE_BRANDS: frozenset[bytes] = frozenset(
