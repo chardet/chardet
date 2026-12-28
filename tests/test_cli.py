@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 import chardet
-from chardet.cli import _print_result, main
+from chardet.cli import _print_result, _safe_label, main
 
 
 def test_cli_detects_file(tmp_path: Path):
@@ -713,3 +713,36 @@ def test_cli_closed_stdout_is_not_an_error(
     f.write_bytes(b"Hello world")
     monkeypatch.setattr(sys, "stdout", None)
     main([str(f)])
+
+
+def test_safe_label_escapes_control_characters():
+    assert _safe_label("a\nb\r\t\x1b\x7f\x85c") == r"a\x0ab\x0d\x09\x1b\x7f\x85c"
+
+
+def test_result_label_cannot_forge_lines_or_inject_ansi(capsys):
+    _print_result(
+        {
+            "encoding": "utf-8",
+            "confidence": 0.99,
+            "language": "en",
+            "mime_type": "text/plain",
+        },
+        "bad\nforged\x1b[31m.txt",
+        minimal=False,
+        language=False,
+        mime_type=False,
+    )
+    out = capsys.readouterr().out
+    assert out.count("\n") == 1
+    assert "\x1b" not in out
+    assert out.startswith(r"bad\x0aforged\x1b[31m.txt: utf-8")
+
+
+def test_oserror_label_cannot_forge_lines_or_inject_ansi(tmp_path, capsys):
+    missing = tmp_path / "missing\n\x1b[31m.txt"
+    with pytest.raises(SystemExit):
+        main([str(missing)])
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1
+    assert "\x1b" not in err
+    assert r"missing\x0a\x1b[31m.txt: " in err
