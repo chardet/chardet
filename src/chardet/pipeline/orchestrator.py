@@ -12,6 +12,7 @@ from chardet.enums import EncodingEra
 from chardet.pipeline import (
     _NONE_RESULT,
     DETERMINISTIC_CONFIDENCE,
+    FALLBACK_CONFIDENCE,
     HIGH_BYTES,
     DetectionResult,
     PipelineContext,
@@ -83,7 +84,11 @@ def _make_fallback_or_none(
             stacklevel=stacklevel,
         )
         return [_NONE_RESULT]
-    return [DetectionResult(encoding=encoding, confidence=0.10, language=None)]
+    return [
+        DetectionResult(
+            encoding=encoding, confidence=FALLBACK_CONFIDENCE, language=None
+        )
+    ]
 
 
 def _hold_validity_past_cap(
