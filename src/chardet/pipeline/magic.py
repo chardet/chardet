@@ -77,6 +77,7 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"SQLite format 3\x00", "application/x-sqlite3"),
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
+    (b"glTF", "model/gltf-binary"),
     (b"\x00asm", "application/wasm"),
     # OLE2 compound file: .doc, .xls, .ppt, .msg, .msi
     (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/x-ole-storage"),
