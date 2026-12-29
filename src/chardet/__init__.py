@@ -25,18 +25,34 @@ __all__ = [
 ]
 
 
-def _as_bytes(byte_str: bytes | bytearray, max_bytes: int) -> bytes:
+def _as_bytes(byte_str: bytes | bytearray | memoryview, max_bytes: int) -> bytes:
     """Return *byte_str* as ``bytes``, copying no more than detection reads.
 
-    A plain ``bytearray`` is cut to *max_bytes* plus one: the extra byte
-    tells the pipeline that the input went on past the cap.  Subclasses are
-    copied whole, since they can define their own ``__bytes__``.
+    A plain ``bytearray`` or a ``memoryview`` is cut to *max_bytes* plus
+    one: the extra byte tells the pipeline that the input went on past
+    the cap.  Subclasses are copied whole, since they can define their
+    own ``__bytes__``.
+
+    Anything else is rejected rather than passed to ``bytes()``: that
+    constructor invents data for some types (``bytes(123)`` is 123 NUL
+    bytes, allocated before the cap can apply) and copies others whole.
     """
+    if isinstance(byte_str, bytes):
+        return byte_str
     if type(byte_str) is bytearray:
         # A slice, not a memoryview: while a view is open, another thread
         # that appends to the caller's buffer gets a BufferError.
-        byte_str = byte_str[: max_bytes + 1]
-    return byte_str if isinstance(byte_str, bytes) else bytes(byte_str)
+        return bytes(byte_str[: max_bytes + 1])
+    if isinstance(byte_str, memoryview):
+        view = byte_str.cast("B") if byte_str.c_contiguous else byte_str
+        return view[: max_bytes + 1].tobytes()[: max_bytes + 1]
+    if isinstance(byte_str, bytearray):
+        return bytes(byte_str)
+    msg = (
+        "byte_str must be bytes, bytearray or memoryview, "
+        f"not {type(byte_str).__name__}"
+    )
+    raise TypeError(msg)
 
 
 def __getattr__(name: str) -> object:
@@ -61,7 +77,7 @@ def __getattr__(name: str) -> object:
 
 
 def detect(  # noqa: PLR0913
-    byte_str: bytes | bytearray,
+    byte_str: bytes | bytearray | memoryview,
     should_rename_legacy: bool = False,
     encoding_era: EncodingEra = EncodingEra.ALL,
     chunk_size: int = _DEFAULT_CHUNK_SIZE,
@@ -141,7 +157,7 @@ def detect(  # noqa: PLR0913
 
 
 def detect_all(  # noqa: PLR0913
-    byte_str: bytes | bytearray,
+    byte_str: bytes | bytearray | memoryview,
     ignore_threshold: bool = False,
     should_rename_legacy: bool = False,
     encoding_era: EncodingEra = EncodingEra.ALL,
