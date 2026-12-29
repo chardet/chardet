@@ -95,7 +95,8 @@ def detect(  # noqa: PLR0913
         remap is skipped when the superset
         cannot decode the examined window itself (the Windows code pages
         leave a few C1 positions undefined that the ISO subsets map), so
-        the reported name always decodes what was examined.  It is also
+        the reported name always decodes what was examined.  EUC-KR keeps
+        its name when CP949 would split a Hangul syllable.  The remap is also
         skipped when *encoding_era*, *include_encodings*, or
         *exclude_encodings* rule the superset out, so the result never
         names an encoding those filters exclude.  If ``False``
