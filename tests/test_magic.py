@@ -327,6 +327,28 @@ def test_detect_magic_short_signature_on_text_rejected(data: bytes) -> None:
     assert detect_magic(data) is None
 
 
+@pytest.mark.parametrize(
+    ("data", "encoding"),
+    [
+        # Voyager carries the song. This line only carries its title.
+        (b"ID3 title: \x1b[01;31m\x1b[KIzlel e Delyo Haydutin\x1b[m\x1b[K\n", "ascii"),
+        ("OTTO \x1b[31mMüller\x1b[0m\n".encode(), "utf-8"),
+        (b"MZ \x1b]8;;https://example.org\x07link\x1b]8;;\x07\n", "ascii"),
+    ],
+)
+def test_short_signature_in_terminal_output(data: bytes, encoding: str) -> None:
+    result = chardet.detect(data)
+    assert result["encoding"] == encoding
+    assert result["mime_type"] == "text/plain"
+
+
+@pytest.mark.parametrize("suffix", [b"\x1b[31mred\x1b[0m\x00", b"\x1b\x01"])
+def test_short_signature_with_other_controls(suffix: bytes) -> None:
+    result = detect_magic(b"ID3" + suffix)
+    assert result is not None
+    assert result.mime_type == "audio/mpeg"
+
+
 _CONTROL_BYTES = [b"\x00", b"\x0b", b"\x0c", b"\x1b", b"\x7f"]
 
 
