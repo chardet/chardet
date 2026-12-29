@@ -444,7 +444,8 @@ def test_bytearray_copy_is_bounded_by_max_bytes(detect: Callable[..., object]) -
 @pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
 @pytest.mark.parametrize("bad", [123, True, [104, 105], "Hello", None])
 def test_detect_rejects_non_bytes_input(
-    detect: Callable[..., object], bad: object,
+    detect: Callable[..., object],
+    bad: object,
 ) -> None:
     """An int is not a byte string: bytes(123) would invent 123 NUL bytes."""
     with pytest.raises(TypeError):
