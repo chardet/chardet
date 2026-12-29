@@ -16,12 +16,26 @@ from chardet.pipeline import DetectionDict
 
 
 def _safe_label(label: str) -> str:
-    return "".join(
-        f"\\x{ord(char):02x}"
-        if ord(char) < 0x20 or 0x7F <= ord(char) <= 0x9F
-        else char
-        for char in label
-    )
+    parts: list[str] = []
+    for char in label:
+        code = ord(char)
+        if char == "\\":
+            # Escape literal backslashes too, so a name containing the
+            # text \x0a cannot be confused with a name containing a
+            # newline, which is shown as \x0a below.
+            parts.append("\\\\")
+        elif code < 0x20 or 0x7F <= code <= 0x9F:
+            parts.append(f"\\x{code:02x}")
+        elif 0xDC80 <= code <= 0xDC9F:
+            # Surrogateescape form of a raw C1 byte, for example byte
+            # 0x9B (CSI) in a POSIX filename. Printed as-is, a stdout
+            # stream using surrogateescape would write the raw byte
+            # back out. Keep the surrogate form in the escape so it
+            # stays distinct from the Unicode character U+009B.
+            parts.append(f"\\udc{code - 0xDC00:02x}")
+        else:
+            parts.append(char)
+    return "".join(parts)
 
 
 _ERA_NAMES = [e.name.lower() for e in EncodingEra if e.bit_count() == 1] + ["all"]

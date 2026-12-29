@@ -719,6 +719,27 @@ def test_safe_label_escapes_control_characters():
     assert _safe_label("a\nb\r\t\x1b\x7f\x85c") == r"a\x0ab\x0d\x09\x1b\x7f\x85c"
 
 
+def test_safe_label_escapes_literal_backslashes():
+    # A literal backslash escape in a name must not display the same
+    # as the control character it spells out.
+    assert _safe_label(r"a\x0ab") == r"a\\x0ab"
+    assert _safe_label(r"a\x0ab") != _safe_label("a\nb")
+    assert _safe_label("a\\b") == r"a\\b"
+
+
+def test_safe_label_escapes_surrogate_encoded_c1_bytes():
+    # Byte 0x9B in a POSIX filename reaches the CLI as the
+    # surrogateescape character U+DC9B. It must not be printed as-is,
+    # or a surrogateescape stdout would emit the raw CSI byte.
+    label = "bad\udc9b31m.txt"
+    safe = _safe_label(label)
+    assert safe == r"bad\udc9b31m.txt"
+    assert b"\x9b" not in safe.encode("utf-8", "surrogateescape")
+    # Distinct from the Unicode C1 character and from literal text.
+    assert _safe_label("bad\u009b31m.txt") == r"bad\x9b31m.txt"
+    assert _safe_label(r"bad\udc9b31m.txt") == r"bad\\udc9b31m.txt"
+
+
 def test_result_label_cannot_forge_lines_or_inject_ansi(capsys):
     _print_result(
         {
