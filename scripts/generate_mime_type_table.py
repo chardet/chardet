@@ -127,6 +127,7 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     (b"ARROW1" + b"\x00" * 8, "Magic (41 52 52 4f 57 31)", "Documents & Data"),
     (b"PAR1" + b"\x00" * 8, "Magic (50 41 52 31)", "Documents & Data"),
+    (b"glTF" + b"\x00" * 8, "Magic (67 6c 54 46)", "Documents & Data"),
     (b"\x00asm" + b"\x00" * 8, "Magic (00 61 73 6d)", "Documents & Data"),
     (
         b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
