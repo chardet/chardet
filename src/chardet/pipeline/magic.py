@@ -345,11 +345,18 @@ def _classify_zip(data: bytes) -> str:
         if separator and directory.endswith(b".dist-info"):
             return "application/x-wheel+zip"
         # EPUB and OpenDocument store an uncompressed "mimetype" entry.
+        flags = int.from_bytes(scan[idx + 6 : idx + 8], "little")
         if name == b"mimetype":
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
                 content_len = int.from_bytes(scan[idx + 22 : idx + 26], "little")
+                # A streaming ZIP writer cannot patch the local sizes.
+                # The descriptor signature delimits the stored MIME string.
+                if flags & 0x0008 and not content_len:
+                    descriptor = scan.find(b"PK\x07\x08", content_start)
+                    if descriptor != -1:
+                        content_len = descriptor - content_start
                 if len(scan) >= content_start + content_len:
                     content = scan[content_start : content_start + content_len]
                     # EPUB puts this entry first. Its container.xml may be
@@ -363,7 +370,6 @@ def _classify_zip(data: bytes) -> str:
         # data-descriptor flag (bit 3) is set, compressed_size in the
         # header is 0 — we still skip the extra field and hope the next
         # real header is found by the scan.
-        flags = int.from_bytes(scan[idx + 6 : idx + 8], "little")
         content_size = (
             0 if flags & 0x0008 else int.from_bytes(scan[idx + 18 : idx + 22], "little")
         )
