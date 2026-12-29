@@ -680,6 +680,22 @@ class TestZipSubtypeDetection:
         data = output.getvalue()
         assert chardet.detect(data)["mime_type"] == "application/x-wheel+zip"
 
+    def test_wheel_detected_after_zip64_local_header(self) -> None:
+        """A ZIP64 local header can follow an unrelated extra field."""
+        payload = _make_zip_local_entry(b"xl/workbook.xml")
+        extra = struct.pack(
+            "<HH2sHHQQ", 0xCAFE, 2, b"ok", 1, 16, len(payload), len(payload)
+        )
+        header = bytearray(_make_zip_local_entry(b"data.bin"))
+        header[4:6] = (45).to_bytes(2, "little")
+        header[18:26] = b"\xff" * 8
+        header[28:30] = len(extra).to_bytes(2, "little")
+        data = bytes(header) + extra + payload
+        data += _make_zip_local_entry(b"demo-1.0.dist-info/WHEEL")
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/x-wheel+zip"
+
     @pytest.mark.parametrize(
         "extra",
         [
