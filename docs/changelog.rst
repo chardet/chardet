@@ -160,6 +160,12 @@ Unreleased
 - Binary glTF models (``.glb``) are now ``model/gltf-binary``.
   (`jinshanshan1237 <https://github.com/jinshanshan1237>`_,
   `#522 <https://github.com/chardet/chardet/pull/522>`_)
+- DICOM medical images (``.dcm``) are now ``application/dicom``.  Many used
+  to come back as UTF-16 text, and most others as
+  ``application/octet-stream``.
+  (`Nohin Tafsir Rafi <https://github.com/rafixbo>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#527 <https://github.com/chardet/chardet/pull/527>`_)
 - A ZIP with Python packages in a subfolder, like an AWS Lambda layer, no
   longer comes back as a wheel.
   (`Sangram More <https://github.com/metraflaxtech-png>`_,
