@@ -1381,3 +1381,47 @@ def test_a_comment_inside_a_meta_tag_keeps_its_declaration(tag: bytes):
 def test_xml_declaration_after_a_comment(lead: bytes):
     data = lead + b'<?xml version="1.0" encoding="iso-8859-5"?><a/>'
     assert _declarations(data) == [Declaration("iso8859-5", "text/xml")]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        pytest.param(
+            b"# 1\r# 2\r# coding: cp1252\rx = '\x80'\r",
+            [],
+            id="cr-only-line-3-ignored",
+        ),
+        pytest.param(
+            b"# comment\rx = 1\r# coding: cp1252\r",
+            [],
+            id="cr-only-line-3-after-code-ignored",
+        ),
+        pytest.param(
+            b"# 1\r# coding: cp1252\rx = '\x80'\r",
+            [Declaration("cp1252", "text/x-python")],
+            id="cr-only-line-2-honored",
+        ),
+        pytest.param(
+            b"\r# coding: cp1252\rx = '\x80'\r",
+            [Declaration("cp1252", "text/x-python")],
+            id="cr-only-after-blank-line-1",
+        ),
+        pytest.param(
+            b"  \f\r# coding: cp1252\rx = '\x80'\r",
+            [Declaration("cp1252", "text/x-python")],
+            id="cr-only-after-formfeed-line-1",
+        ),
+        pytest.param(
+            b"#\f# coding: cp1252\n",
+            [Declaration("cp1252", "text/x-python")],
+            id="formfeed-inside-comment-not-a-line-break",
+        ),
+        pytest.param(
+            b"#!/usr/bin/python\r\r\n# coding: cp1252\r\r\nx = '\x80'\r\r\n",
+            [Declaration("cp1252", "text/x-python")],
+            id="doubled-cr-is-one-line-ending",
+        ),
+    ],
+)
+def test_pep263_cr_only_line_endings(source: bytes, expected: list[Declaration]):
+    assert _declarations(source) == expected
