@@ -692,6 +692,26 @@ class TestZipSubtypeDetection:
 
     # --- OpenDocument ---
 
+    @pytest.mark.parametrize(
+        "mime",
+        ["application/vnd.oasis.opendocument.text", "application/epub+zip"],
+    )
+    def test_streamed_mimetype(self, mime: str) -> None:
+        """Writing to a pipe puts the size after the stored mimetype entry."""
+
+        class Pipe(io.BytesIO):
+            def seek(self, _offset: int, _whence: int = 0, /) -> int:
+                raise io.UnsupportedOperation
+
+        output = Pipe()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr("mimetype", mime)
+        data = output.getvalue()
+
+        assert chardet.detect(data)["mime_type"] == mime
+        truncated = data[: data.index(b"PK\x07\x08")]
+        assert chardet.detect(truncated)["mime_type"] == "application/zip"
+
     def test_odt_detected(self) -> None:
         data = _make_zip_local_entry(
             b"mimetype", b"application/vnd.oasis.opendocument.text"
