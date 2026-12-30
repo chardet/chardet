@@ -493,6 +493,29 @@ def iter_declarations(data: bytes) -> Iterator[Declaration]:
         yield pep263
 
 
+def mime_type_behind_bom(data: bytes, encoding: str) -> str | None:
+    """Return the MIME type of the markup that follows a byte order mark.
+
+    A mark settles the encoding, so only the kind of file is left to read:
+    the label a declaration names is not checked against it.
+
+    :param data: The raw byte data, starting with the mark.
+    :param encoding: The codec the mark names, which consumes it.
+    :returns: The first declaration's MIME type, or ``None`` when nothing
+        is declared.
+    """
+    # The scans read bytes. UTF-8 only has to lose its mark; UTF-16 and
+    # UTF-32 are transcoded, a head of _SCAN_LIMIT code units.
+    if encoding == "utf-8-sig":
+        head = data[3 : 3 + _SCAN_LIMIT]
+    else:
+        unit = 4 if encoding == "utf-32" else 2
+        head = data[: unit * _SCAN_LIMIT].decode(encoding, "replace").encode()
+    for declaration in iter_declarations(head):
+        return declaration.mime_type
+    return None
+
+
 class _Verdict(NamedTuple):
     """What one declaration says about the window.
 

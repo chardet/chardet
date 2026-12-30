@@ -7,6 +7,7 @@ annotations.
 
 from chardet._utils import count_deleted
 from chardet.pipeline import ASCII_TEXT_BYTES, HIGH_BYTES, DetectionResult
+from chardet.pipeline.ascii import ansi_sequence_spans
 
 # (prefix_bytes, mime_type) — longest prefix first to avoid shorter prefixes
 # shadowing longer ones. All entries match at offset 0.
@@ -190,6 +191,14 @@ _JPEG2000_BRANDS: dict[bytes, str] = {
 _PCAPNG_SIGNATURE = b"\n\r\r\n"
 _PCAPNG_BYTE_ORDER_OFFSET = 8
 _PCAPNG_BYTE_ORDERS: tuple[bytes, ...] = (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4d")
+
+# DICOM Part 10 files carry a 128-byte preamble, the "DICM" prefix, and
+# then the File Meta Information, whose elements are all in group 0002.
+# Checking the group too keeps a text file that happens to hold "DICM" at
+# offset 128 from matching.  The group length element should come first, but
+# some files leave it out.
+_DICOM_OFFSET = 128
+_DICOM_SIGNATURE = b"DICM\x02\x00"
 
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
@@ -383,6 +392,10 @@ def _classify_zip(data: bytes) -> str:
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
                 content_len = int.from_bytes(scan[idx + 22 : idx + 26], "little")
+                if content_len == 0xFFFFFFFF and not flags & 0x0008:
+                    # Stored entries have equal compressed and uncompressed sizes.
+                    extra = scan[name_start + name_len : content_start]
+                    content_len = _zip64_compressed_size(extra) or 0
                 # A streaming ZIP writer cannot patch the local sizes.
                 # The descriptor signature delimits the stored MIME string.
                 if flags & 0x0008 and not content_len:
@@ -490,6 +503,23 @@ def _signature_may_be_file_name(data: bytes) -> bool:
     return False
 
 
+def _has_binary_header(data: bytes, non_text_ascii: bytes) -> bool:
+    """Check for control bytes outside terminal sequences after a short signature."""
+    header = data[:_TEXT_GATE_BYTES]
+    controls = count_deleted(header, non_text_ascii)
+    if not controls:
+        return False
+    spans = ansi_sequence_spans(header)
+    if not spans:
+        return True
+    # A lone ESC at the edge of the header is not evidence of a sequence.
+    return controls > sum(
+        count_deleted(header[start:end], non_text_ascii)
+        for start, end in spans
+        if end - start > 1
+    )
+
+
 def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     """Check *data* for known binary file magic numbers."""
     if not data:
@@ -582,9 +612,8 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     # Fixed-offset magic numbers (all at offset 0)
     for prefix, mime in _MAGIC_BY_FIRST_BYTE.get(data[0], ()):
         if data.startswith(prefix):
-            if (
-                prefix in _TEXT_PLAUSIBLE_PREFIXES
-                and count_deleted(data[:_TEXT_GATE_BYTES], non_text_ascii) == 0
+            if prefix in _TEXT_PLAUSIBLE_PREFIXES and not _has_binary_header(
+                data, non_text_ascii
             ):
                 return None
             return _make_result(mime)
@@ -594,6 +623,11 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         tar_sig = data[_TAR_OFFSET : _TAR_OFFSET + 6]
         if tar_sig in _TAR_SIGNATURES:
             return _make_result("application/x-tar")
+
+    # DICOM — "DICM" after the 128-byte preamble.  A preamble that holds a
+    # TIFF header, so that image viewers can open the file, is a TIFF above.
+    if data.startswith(_DICOM_SIGNATURE, _DICOM_OFFSET):
+        return _make_result("application/dicom")
 
     # BMP — the signature alone matches text, so check the DIB header size.
     # It comes after TAR: a tar whose first member name is 15 bytes long and
