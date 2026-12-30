@@ -881,6 +881,13 @@ class TestZipSubtypeDetection:
         data = _make_zip_local_entry(b"mimetype", mime.encode("ascii"))
         assert chardet.detect(data)["mime_type"] == mime
 
+    @pytest.mark.parametrize("kind", ["chart", "image", "text-master"])
+    def test_opendocument_odfpy(self, kind: str) -> None:
+        """Files written by odfpy store their MIME type in the first entry."""
+        mime = f"application/vnd.oasis.opendocument.{kind}"
+        data = _make_zip_local_entry(b"mimetype", mime.encode("ascii"))
+        assert chardet.detect(data)["mime_type"] == mime
+
     # --- False positive resistance ---
 
     @pytest.mark.parametrize(
