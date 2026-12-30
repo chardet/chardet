@@ -383,7 +383,7 @@ def _classify_zip(data: bytes) -> str:
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
                 content_len = int.from_bytes(scan[idx + 22 : idx + 26], "little")
-                if content_len == 0xFFFFFFFF:
+                if content_len == 0xFFFFFFFF and not flags & 0x0008:
                     # Stored entries have equal compressed and uncompressed sizes.
                     extra = scan[name_start + name_len : content_start]
                     content_len = _zip64_compressed_size(extra) or 0
