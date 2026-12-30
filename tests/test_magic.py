@@ -152,6 +152,11 @@ def test_empty_zip_archive(comment: bytes) -> None:
             b"\x00" * 128 + b"DICM\x02\x00\x00\x00UL\x04\x00\xc4\x00\x00\x00",
             "application/dicom",
         ),
+        # DICOM without the group length element
+        (
+            b"\x00" * 128 + b"DICM\x02\x00\x01\x00OB\x00\x00\x02\x00\x00\x00\x00\x01",
+            "application/dicom",
+        ),
         (b"\x00" * 257 + b"ustar " + b"\x00" * 8, "application/x-tar"),
         # Documents / Data
         (b"%PDF-" + b"\x00" * 8, "application/pdf"),
@@ -434,7 +439,7 @@ def test_detect_magic_dicom_needs_file_meta_element() -> None:
     """A bare "DICM" at offset 128 is not a DICOM file.
 
     A text file can hold those four letters there; a Part 10 file follows
-    them with the (0002,0000) file meta information group length element.
+    them with an element of group 0002.
     """
     assert detect_magic(b"a" * 128 + b"DICM and then some text\n") is None
     assert detect_magic(b"\x00" * 128 + b"DICM") is None

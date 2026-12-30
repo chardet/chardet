@@ -192,12 +192,12 @@ _PCAPNG_BYTE_ORDER_OFFSET = 8
 _PCAPNG_BYTE_ORDERS: tuple[bytes, ...] = (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4d")
 
 # DICOM Part 10 files carry a 128-byte preamble, the "DICM" prefix, and
-# then the File Meta Information, which always opens with the (0002,0000)
-# group length element.  Checking that element too keeps a text file that
-# happens to hold "DICM" at offset 128 from matching.
-_DICOM_PREFIX_OFFSET = 128
-_DICOM_PREFIX = b"DICM"
-_DICOM_META_LENGTH_ELEMENT = b"\x02\x00\x00\x00UL\x04\x00"
+# then the File Meta Information, whose elements are all in group 0002.
+# Checking the group too keeps a text file that happens to hold "DICM" at
+# offset 128 from matching.  The group length element should come first, but
+# some files leave it out.
+_DICOM_OFFSET = 128
+_DICOM_SIGNATURE = b"DICM\x02\x00"
 
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
@@ -603,11 +603,9 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         if tar_sig in _TAR_SIGNATURES:
             return _make_result("application/x-tar")
 
-    # DICOM — "DICM" after the 128-byte preamble, then the file meta
-    # information group length element (0002,0000) with VR "UL".
-    if data.startswith(_DICOM_PREFIX, _DICOM_PREFIX_OFFSET) and data.startswith(
-        _DICOM_META_LENGTH_ELEMENT, _DICOM_PREFIX_OFFSET + len(_DICOM_PREFIX)
-    ):
+    # DICOM — "DICM" after the 128-byte preamble.  A preamble that holds a
+    # TIFF header, so that image viewers can open the file, is a TIFF above.
+    if data.startswith(_DICOM_SIGNATURE, _DICOM_OFFSET):
         return _make_result("application/dicom")
 
     # BMP — the signature alone matches text, so check the DIB header size.
