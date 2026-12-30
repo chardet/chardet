@@ -27,7 +27,7 @@ from chardet.pipeline.magic import (
     detect_magic_over_escape_text,
     detect_magic_over_wide_text,
 )
-from chardet.pipeline.markup import detect_markup_charset
+from chardet.pipeline.markup import detect_markup_charset, mime_type_behind_bom
 from chardet.pipeline.postprocess import postprocess_results
 from chardet.pipeline.statistical import score_candidates
 from chardet.pipeline.structural import (
@@ -150,14 +150,24 @@ _CJK_MIN_NON_ASCII = 2
 _CJK_MIN_BYTE_COVERAGE = 0.35
 # Minimum number of distinct lead byte values for a CJK candidate to
 # survive gating.  Genuine CJK text uses a wide range of lead bytes;
-# European false positives cluster in a narrow band.  Only applied when
-# there are enough non-ASCII bytes to expect diversity (see
-# _CJK_DIVERSITY_MIN_NON_ASCII).
+# European false positives cluster in a narrow band.  Text written in kana
+# alone has one or two, so it may show as many distinct kana instead (see
+# _count_distinct_kana).  Only applied when there are enough non-ASCII
+# bytes to expect diversity (see _CJK_DIVERSITY_MIN_NON_ASCII).
 _CJK_MIN_LEAD_DIVERSITY = 4
 # Minimum non-ASCII byte count before applying the lead diversity gate.
 # Very small files (e.g. 8 non-ASCII bytes) may genuinely have low
 # diversity even for real CJK text (e.g. repeated katakana).
 _CJK_DIVERSITY_MIN_NON_ASCII = 16
+
+
+def _count_distinct_kana(data: bytes, enc: EncodingInfo) -> int:
+    """Return how many different kana *data* holds when read as *enc*.
+
+    Only the part that statistical scoring reads is counted.
+    """
+    chars = set(data[:_STAT_SCORE_MAX_BYTES].decode(enc.name, "ignore"))
+    return sum(1 for ch in chars if "\u3041" <= ch <= "\u30fa")
 
 
 def _gate_cjk_candidates(
@@ -184,7 +194,9 @@ def _gate_cjk_candidates(
     4. **Lead byte diversity**: the number of distinct lead byte values in
        valid pairs must be >= ``_CJK_MIN_LEAD_DIVERSITY``.  Genuine CJK text
        draws from a wide repertoire of lead bytes; European false positives
-       cluster in a narrow band (e.g. 0xC0-0xDF for accented Latin).
+       cluster in a narrow band (e.g. 0xC0-0xDF for accented Latin).  All
+       hiragana share one lead byte and all katakana another, so the same
+       number of distinct kana passes as well.
 
     Returns the filtered candidate list.  Structural scores are cached in
     ``ctx.mb_scores`` for reuse in Stage 2b.
@@ -208,7 +220,10 @@ def _gate_cjk_candidates(
                 continue  # Most high bytes are orphans -> not CJK
             if ctx.non_ascii_count >= _CJK_DIVERSITY_MIN_NON_ASCII:
                 lead_diversity = compute_lead_byte_diversity(data, enc, ctx)
-                if lead_diversity < _CJK_MIN_LEAD_DIVERSITY:
+                if (
+                    lead_diversity < _CJK_MIN_LEAD_DIVERSITY
+                    and _count_distinct_kana(data, enc) < _CJK_MIN_LEAD_DIVERSITY
+                ):
                     continue  # Too few distinct lead bytes -> not CJK
         gated.append(enc)
     return tuple(gated)
@@ -320,7 +335,15 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
             declared = detect_markup_charset(data, allowed)
             if declared is not None:
                 return [declared]
-        return [bom_result]
+            return [bom_result]
+        return [
+            DetectionResult(
+                bom_result.encoding,
+                bom_result.confidence,
+                bom_result.language,
+                mime_type_behind_bom(data, bom_result.encoding),
+            )
+        ]
 
     # Stage 1a+: UTF-16/32 null-byte pattern detection (for files without
     # BOMs — must run before binary detection since these encodings contain

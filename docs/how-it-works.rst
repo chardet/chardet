@@ -15,9 +15,10 @@ order:
    data. If found, returns ``UTF-8-SIG``, ``UTF-16``, ``UTF-32``, or
    ``utf-7`` with confidence 1.0, but only when the rest of the examined
    window decodes under that encoding; a mark on bytes that do not
-   decode is passed over. The UTF-7 signature (``+/v8-``) is ASCII
-   bytes, so it yields to a file signature or a charset declaration like
-   the answers in step 3.
+   decode is passed over. A charset declaration behind a UTF-8, UTF-16, or
+   UTF-32 mark doesn't change the encoding, but it does set the MIME type.
+   The UTF-7 signature (``+/v8-``) is ASCII bytes, so it yields to a file
+   signature or a charset declaration like the answers in step 3.
 
 2. **UTF-16/32 Patterns** — Detects BOM-less UTF-16 and UTF-32 by
    analyzing null-byte patterns. Interleaved null bytes strongly indicate
@@ -81,7 +82,10 @@ order:
 5. **Binary Detection** — If more than 1% of the bytes are control
    bytes other than whitespace (nulls included), and the data is neither
    valid UTF-8, nor ASCII with sparse nulls, nor shaped like EBCDIC
-   text, it is classified as binary (encoding ``None``).
+   text, it is classified as binary (encoding ``None``). Control
+   bytes that belong to ANSI escape sequences don't count, and neither do
+   backspaces between text characters, which manual pages use for bold
+   and underlined text.
 
 6. **Markup Charset** — Extracts explicit charset declarations from
    ``<meta charset="...">`` tags and ``http-equiv="Content-Type"``
@@ -139,7 +143,8 @@ order:
 10. **CJK Gating** — Eliminates CJK candidates that lack genuine
     multi-byte structure. Checks pair ratio, high-byte count, byte
     coverage, and lead byte diversity to prevent false CJK matches on
-    single-byte data.
+    single-byte data. All hiragana share one lead byte and all katakana
+    another, so text in kana alone passes on its number of distinct kana.
 
 11. **Structural Probing** — For multi-byte encodings (CJK), analyzes
     byte sequences to verify they follow the encoding's structural rules
