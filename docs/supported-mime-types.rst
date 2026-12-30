@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **99 MIME types** across binary and text
+chardet identifies **100 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -40,6 +40,8 @@ identified them, or default to ``text/plain``.
      - Magic (89 48 44 46)
    * - ``application/vnd.microsoft.portable-executable``
      - Magic (4d 5a)
+   * - ``application/vnd.ms-access``
+     - Magic (00 01 00 00, Standard Jet/ACE DB at offset 4)
    * - ``application/vnd.ms-asf``
      - Magic (30 26 b2 75 8e 66 cf 11)
    * - ``application/vnd.ms-cab-compressed``
