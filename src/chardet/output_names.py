@@ -153,7 +153,8 @@ def apply_preferred_superset(
     subsets map (0x81, 0x8D, 0x8F, 0x90, 0x9D under cp1252), so the remap is
     decode-safe only for data that avoids them.  When *data* is given, the
     remap applies only if the superset decodes it; otherwise the detected
-    name stands, being the one that does.
+    name stands, being the one that does.  For EUC-KR, CP949 must also
+    read composed Hangul syllables the same way.
 
     :param result: A detection result dict containing an ``"encoding"`` key.
     :param data: The bytes *result* was detected from, when known.
@@ -174,8 +175,15 @@ def apply_preferred_superset(
         superset, include_encodings, exclude_encodings, encoding_era
     ):
         return result
-    if data is None or decodes_without_error(data, superset):
-        result["encoding"] = superset
+    # Python's EUC-KR codec writes some Hangul syllables as a filler
+    # (A4 D4) and three jamo. CP949 reads all four separately. The bytes
+    # can also straddle two ordinary characters, so compare the text.
+    if enc == "euc_kr" and data is not None and b"\xa4\xd4" in data:
+        if not _reads_alike(data, enc, superset):
+            return result
+    elif data is not None and not decodes_without_error(data, superset):
+        return result
+    result["encoding"] = superset
     return result
 
 

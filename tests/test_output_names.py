@@ -36,6 +36,23 @@ def test_apply_preferred_superset_keeps_a_name_the_superset_cannot_decode():
     assert apply_preferred_superset(result, b"caf\xe9")["encoding"] == "cp1252"
 
 
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("똠방각하", "EUC-KR"),
+        ("한국어", "CP949"),
+        ("광東", "CP949"),  # A4 D4 across two characters
+    ],
+)
+def test_prefer_superset_preserves_korean_syllables(title: str, expected: str) -> None:
+    """CP949 reads the eight bytes EUC-KR writes for 똠 as four characters."""
+    source = f'# coding: euc-kr\ntitle = "{title}"\n'
+    data = source.encode("euc_kr")
+    encoding = detect(data, prefer_superset=True)["encoding"]
+    assert encoding == expected
+    assert data.decode(encoding) == source
+
+
 def test_apply_preferred_superset_without_data_remaps_unconditionally():
     """No data to check against: the remap is the caller's opt-in, as before."""
     result = {"encoding": "iso8859-1", "confidence": 0.9, "language": "fr"}

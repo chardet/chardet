@@ -137,7 +137,8 @@ how encoding names are returned:
   some of their characters on different bytes.  The remap is skipped when
   the superset cannot decode the examined bytes, or when
   ``include_encodings``/``exclude_encodings`` or ``encoding_era`` rule the
-  superset out; the detected name is kept in those cases.
+  superset out.  EUC-KR also keeps its name when CP949 would split a
+  Hangul syllable such as 똠 into separate characters.
 
 .. code-block:: python
 
