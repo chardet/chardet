@@ -27,7 +27,7 @@ from chardet.pipeline.magic import (
     detect_magic_over_escape_text,
     detect_magic_over_wide_text,
 )
-from chardet.pipeline.markup import detect_markup_charset
+from chardet.pipeline.markup import detect_markup_charset, mime_type_behind_bom
 from chardet.pipeline.postprocess import postprocess_results
 from chardet.pipeline.statistical import score_candidates
 from chardet.pipeline.structural import (
@@ -335,7 +335,15 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
             declared = detect_markup_charset(data, allowed)
             if declared is not None:
                 return [declared]
-        return [bom_result]
+            return [bom_result]
+        return [
+            DetectionResult(
+                bom_result.encoding,
+                bom_result.confidence,
+                bom_result.language,
+                mime_type_behind_bom(data, bom_result.encoding),
+            )
+        ]
 
     # Stage 1a+: UTF-16/32 null-byte pattern detection (for files without
     # BOMs — must run before binary detection since these encodings contain
