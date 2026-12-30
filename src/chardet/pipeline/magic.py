@@ -240,6 +240,15 @@ _BMP_DIB_HEADER_SIZES: frozenset[int] = frozenset(
     {12, 16, 24, 40, 48, 52, 56, 64, 108, 124}
 )
 
+# Blender (.blend): "BLENDER", a pointer-size byte ("-" for 64-bit, "_"
+# for 32-bit), a byte-order byte ("v" little-endian, "V" big-endian), the
+# version as three digits ("402" for 4.2), then the first data block,
+# whose code is four uppercase letters or digits ("REND", "GLOB").  The
+# signature alone starts ordinary text about Blender, so the whole header
+# has to match, as file(1) checks it.
+_BLENDER_SIGNATURE = b"BLENDER"
+_BLENDER_HEADER_SIZE = 16
+
 # ZIP-based format detection — scan the first 4 KB for local file headers
 # and classify based on entry filenames or content.  Many ZIP generators
 # set the data-descriptor flag on every entry, making sequential header
@@ -618,6 +627,19 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         )
         if dib_size in _BMP_DIB_HEADER_SIZES:
             return _make_result("image/bmp")
+
+    # Blender — the signature alone matches text, so check the whole
+    # header: pointer size, byte order, three-digit version, block code.
+    if (
+        len(data) >= _BLENDER_HEADER_SIZE
+        and data.startswith(_BLENDER_SIGNATURE)
+        and data[7:8] in (b"-", b"_")
+        and data[8:9] in (b"v", b"V")
+        and data[9:12].isdigit()
+        and data[12:16].isalnum()
+        and data[12:16].upper() == data[12:16]
+    ):
+        return _make_result("application/x-blender")
 
     return None
 
