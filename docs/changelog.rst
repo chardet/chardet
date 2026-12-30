@@ -34,9 +34,6 @@ Unreleased
 
 **Bug Fixes:**
 
-- Color codes and terminal links no longer turn a line starting with
-  ``ID3``, ``MZ`` or another short file signature into a binary file.
-  For example, ``grep --color=always`` output could come back as audio.
 - Terminal output with colors or links, like a CI log or ``grep --color``,
   is now text.  The escape codes used to make ASCII and legacy-encoded
   output come back as ``application/octet-stream``.
