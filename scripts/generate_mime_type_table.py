@@ -18,7 +18,17 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     # ftyp-based
     (b"\x00\x00\x00\x1cftyp" + b"avif" + b"\x00" * 16, "ftyp brand (avif)", "Images"),
     (b"\x00\x00\x00\x1cftyp" + b"heic" + b"\x00" * 16, "ftyp brand (heic)", "Images"),
+    (
+        b"\x00\x00\x00\x1cftyp" + b"hevc" + b"\x00" * 16,
+        "ftyp brand (hevc)",
+        "Images",
+    ),
     (b"\x00\x00\x00\x1cftyp" + b"mif1" + b"\x00" * 16, "ftyp brand (mif1)", "Images"),
+    (
+        b"\x00\x00\x00\x1cftyp" + b"msf1" + b"\x00" * 16,
+        "ftyp brand (msf1)",
+        "Images",
+    ),
     (b"\x00\x00\x00\x18ftypcrx " + b"\x00" * 12, "ftyp brand (crx)", "Images"),
     (b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 20, "ftyp brand (M4A)", "Audio"),
     (b"\x00\x00\x00\x14ftypqt  " + b"\x00" * 8, "ftyp brand (qt)", "Video"),
@@ -127,6 +137,7 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     (b"ARROW1" + b"\x00" * 8, "Magic (41 52 52 4f 57 31)", "Documents & Data"),
     (b"PAR1" + b"\x00" * 8, "Magic (50 41 52 31)", "Documents & Data"),
+    (b"glTF" + b"\x00" * 8, "Magic (67 6c 54 46)", "Documents & Data"),
     (b"\x00asm" + b"\x00" * 8, "Magic (00 61 73 6d)", "Documents & Data"),
     (
         b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
@@ -194,6 +205,10 @@ _ZIP_SUBTYPES: list[tuple[str, str]] = [
     ("application/vnd.oasis.opendocument.spreadsheet", "ZIP mimetype entry"),
     ("application/vnd.oasis.opendocument.presentation", "ZIP mimetype entry"),
     ("application/vnd.oasis.opendocument.graphics", "ZIP mimetype entry"),
+    ("application/vnd.oasis.opendocument.text-template", "ZIP mimetype entry"),
+    ("application/vnd.oasis.opendocument.spreadsheet-template", "ZIP mimetype entry"),
+    ("application/vnd.oasis.opendocument.presentation-template", "ZIP mimetype entry"),
+    ("application/vnd.oasis.opendocument.graphics-template", "ZIP mimetype entry"),
 ]
 
 # Text MIME types (set by pipeline stages, not magic.py)

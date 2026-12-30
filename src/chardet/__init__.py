@@ -31,7 +31,12 @@ def _as_bytes(byte_str: bytes | bytearray, max_bytes: int) -> bytes:
     A plain ``bytearray`` is cut to *max_bytes* plus one: the extra byte
     tells the pipeline that the input went on past the cap.  Subclasses are
     copied whole, since they can define their own ``__bytes__``.
+
+    An ``int`` is an error: ``bytes(123)`` would make up 123 null bytes.
     """
+    if isinstance(byte_str, int):
+        msg = f"expected a bytes-like object, not {type(byte_str).__name__}"
+        raise TypeError(msg)
     if type(byte_str) is bytearray:
         # A slice, not a memoryview: while a view is open, another thread
         # that appends to the caller's buffer gets a BufferError.
