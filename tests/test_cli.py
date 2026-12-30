@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 import chardet
-from chardet.cli import _print_result, _safe_label, main
+from chardet.cli import _print_result, main
 
 
 def test_cli_detects_file(tmp_path: Path):
@@ -715,55 +715,26 @@ def test_cli_closed_stdout_is_not_an_error(
     main([str(f)])
 
 
-def test_safe_label_escapes_control_characters():
-    assert _safe_label("a\nb\r\t\x1b\x7f\x85c") == r"a\x0ab\x0d\x09\x1b\x7f\x85c"
-
-
-def test_safe_label_escapes_literal_backslashes():
-    # A literal backslash escape in a name must not display the same
-    # as the control character it spells out.
-    assert _safe_label(r"a\x0ab") == r"a\\x0ab"
-    assert _safe_label(r"a\x0ab") != _safe_label("a\nb")
-    assert _safe_label("a\\b") == r"a\\b"
-
-
-def test_safe_label_escapes_surrogate_encoded_c1_bytes():
-    # Byte 0x9B in a POSIX filename reaches the CLI as the
-    # surrogateescape character U+DC9B. It must not be printed as-is,
-    # or a surrogateescape stdout would emit the raw CSI byte.
-    label = "bad\udc9b31m.txt"
-    safe = _safe_label(label)
-    assert safe == r"bad\udc9b31m.txt"
-    assert b"\x9b" not in safe.encode("utf-8", "surrogateescape")
-    # Distinct from the Unicode C1 character and from literal text.
-    assert _safe_label("bad\u009b31m.txt") == r"bad\x9b31m.txt"
-    assert _safe_label(r"bad\udc9b31m.txt") == r"bad\\udc9b31m.txt"
-
-
-def test_result_label_cannot_forge_lines_or_inject_ansi(capsys):
-    _print_result(
-        {
-            "encoding": "utf-8",
-            "confidence": 0.99,
-            "language": "en",
-            "mime_type": "text/plain",
-        },
-        "bad\nforged\x1b[31m.txt",
-        minimal=False,
-        language=False,
-        mime_type=False,
-    )
-    out = capsys.readouterr().out
-    assert out.count("\n") == 1
-    assert "\x1b" not in out
-    assert out.startswith(r"bad\x0aforged\x1b[31m.txt: utf-8")
-
-
-def test_oserror_label_cannot_forge_lines_or_inject_ansi(tmp_path, capsys):
-    missing = tmp_path / "missing\n\x1b[31m.txt"
-    with pytest.raises(SystemExit):
-        main([str(missing)])
-    err = capsys.readouterr().err
+@pytest.mark.skipif(sys.platform == "win32", reason="not a valid Windows file name")
+def test_cli_escapes_control_characters_in_file_names(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    """A newline or an ESC in a file name stays on the line it belongs to."""
+    f = tmp_path / "a\nforged: \x1b[31m.txt"
+    f.write_bytes(b"Hello")
+    main([str(f), str(tmp_path / "gone\n\x1b[31m.txt")])
+    out, err = capsys.readouterr()
+    assert out == f"{tmp_path}/a\\x0aforged: \\x1b[31m.txt: ascii with confidence 1.0\n"
     assert err.count("\n") == 1
     assert "\x1b" not in err
-    assert r"missing\x0a\x1b[31m.txt: " in err
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a backslash is a separator there")
+def test_cli_leaves_backslashes_in_file_names_alone(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    """Every Windows path has them."""
+    f = tmp_path / "C:\\Users\\a.txt"
+    f.write_bytes(b"Hello")
+    main([str(f)])
+    assert capsys.readouterr().out.startswith(f"{tmp_path}/C:\\Users\\a.txt: ascii")

@@ -14,30 +14,6 @@ from chardet._utils import DEFAULT_MAX_BYTES
 from chardet.enums import EncodingEra
 from chardet.pipeline import DetectionDict
 
-
-def _safe_label(label: str) -> str:
-    parts: list[str] = []
-    for char in label:
-        code = ord(char)
-        if char == "\\":
-            # Escape literal backslashes too, so a name containing the
-            # text \x0a cannot be confused with a name containing a
-            # newline, which is shown as \x0a below.
-            parts.append("\\\\")
-        elif code < 0x20 or 0x7F <= code <= 0x9F:
-            parts.append(f"\\x{code:02x}")
-        elif 0xDC80 <= code <= 0xDC9F:
-            # Surrogateescape form of a raw C1 byte, for example byte
-            # 0x9B (CSI) in a POSIX filename. Printed as-is, a stdout
-            # stream using surrogateescape would write the raw byte
-            # back out. Keep the surrogate form in the escape so it
-            # stays distinct from the Unicode character U+009B.
-            parts.append(f"\\udc{code - 0xDC00:02x}")
-        else:
-            parts.append(char)
-    return "".join(parts)
-
-
 _ERA_NAMES = [e.name.lower() for e in EncodingEra if e.bit_count() == 1] + ["all"]
 
 #: Mapping from ISO 639-1 language codes to English names.
@@ -96,6 +72,13 @@ ISO_TO_LANGUAGE: dict[str, str] = {
 }
 
 
+#: Control characters as ``\xNN``, so that a file name cannot start a new line
+#: of output or send a command to the terminal.
+_CONTROL_ESCAPES: dict[int, str] = {
+    code: f"\\x{code:02x}" for code in (*range(0x20), *range(0x7F, 0xA0))
+}
+
+
 def _parse_encoding_list(raw: str | None) -> list[str] | None:
     """Parse a comma-separated CLI encoding filter.
 
@@ -140,7 +123,7 @@ def _print_result(
             desc += f" {iso} ({name})"
         if mime_type:
             desc += f" {result['mime_type'] or 'application/octet-stream'}"
-        line = f"{_safe_label(label)}: {desc} with confidence {result['confidence']}"
+        line = f"{label}: {desc} with confidence {result['confidence']}"
         try:
             print(line)
         except UnicodeEncodeError:
@@ -275,7 +258,7 @@ def _run(
 ) -> None:
     errors = 0
     for filepath in filepaths:
-        label = "stdin" if filepath == "-" else filepath
+        label = "stdin" if filepath == "-" else filepath.translate(_CONTROL_ESCAPES)
         try:
             # One byte past the cap lets detect() distinguish truncated
             # input from input that ends exactly at the cap.
@@ -285,19 +268,13 @@ def _run(
                 with Path(filepath).open("rb") as f:
                     data = f.read(DEFAULT_MAX_BYTES + 1)
         except OSError as e:
-            detail = _safe_label(e.strerror or str(e))
-            print(f"chardetect: {_safe_label(label)}: {detail}", file=sys.stderr)
+            print(f"chardetect: {label}: {e}", file=sys.stderr)
             errors += 1
             continue
         try:
             result = detect_bytes(data)
         except Exception as e:  # noqa: BLE001
-            detail = _safe_label(str(e))
-            print(
-                f"chardetect: {_safe_label(label)}: "
-                f"detection failed: {detail}",
-                file=sys.stderr,
-            )
+            print(f"chardetect: {label}: detection failed: {e}", file=sys.stderr)
             errors += 1
             continue
         _print_result(
