@@ -267,11 +267,26 @@ _ZIP_FILENAME_PREFIXES: tuple[tuple[bytes, str], ...] = (
 _ZIP_FILENAMES: dict[bytes, str] = {
     # Java
     b"META-INF/MANIFEST.MF": "application/java-archive",
-    # Android
-    b"AndroidManifest.xml": "application/vnd.android.package-archive",
     # EPUB
     b"META-INF/container.xml": "application/epub+zip",
 }
+
+# An AndroidManifest.xml at the root names an Android package, but not
+# which kind: an installable APK and a library archive (.aar) both hold
+# one.  The library layout also holds classes.jar and R.txt (and, from
+# recent Gradle plugins, the AAR metadata entry), which an APK never
+# carries at its root, so the manifest verdict waits for the rest of the
+# scan.  There is no registered MIME type for the library archive, so it
+# keeps the generic ZIP answer rather than borrowing the APK's.
+_ANDROID_MANIFEST = b"AndroidManifest.xml"
+_APK_MIME = "application/vnd.android.package-archive"
+_AAR_MARKERS: frozenset[bytes] = frozenset(
+    {
+        b"classes.jar",
+        b"R.txt",
+        b"META-INF/com/android/build/gradle/aar-metadata.properties",
+    }
+)
 
 # OpenDocument MIME types recognized in the "mimetype" entry content.
 _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
@@ -362,6 +377,8 @@ def _classify_zip(data: bytes) -> str:
     """
     scan = data[:_ZIP_SCAN_LIMIT]
     offset = 0
+    android_manifest = False
+    aar_marker = False
     while True:
         idx = scan.find(_ZIP_SIGNATURE, offset)
         if idx == -1 or len(scan) < idx + 30:
@@ -372,21 +389,37 @@ def _classify_zip(data: bytes) -> str:
         if len(scan) < name_start + name_len:
             break
         name = scan[name_start : name_start + name_len]
-        # Check filename prefixes
-        for prefix, mime in _ZIP_FILENAME_PREFIXES:
-            if name.startswith(prefix):
-                return mime
-        exact_mime = _ZIP_FILENAMES.get(name)
-        if exact_mime is not None:
-            return exact_mime
-        # A wheel's metadata directory is at the archive root, not nested
-        # inside a directory such as a packaged virtual environment.
-        directory, separator, _ = name.partition(b"/")
-        if separator and directory.endswith(b".dist-info"):
-            return "application/x-wheel+zip"
-        # EPUB and OpenDocument store an uncompressed "mimetype" entry.
         flags = int.from_bytes(scan[idx + 6 : idx + 8], "little")
-        if name == b"mimetype":
+        if name in _AAR_MARKERS:
+            # A library archive, not an installable package (see
+            # _AAR_MARKERS).  Without a manifest it is a plain ZIP either
+            # way, so only a pending manifest needs the early answer.
+            if android_manifest:
+                return "application/zip"
+            aar_marker = True
+        elif name == _ANDROID_MANIFEST:
+            if aar_marker:
+                return "application/zip"
+            # Wait for the rest of the scan: a library marker may still
+            # follow.  Until then no other subtype may claim the archive
+            # either, since a signed APK also holds META-INF/MANIFEST.MF.
+            android_manifest = True
+        elif not android_manifest:
+            # Check filename prefixes
+            for prefix, mime in _ZIP_FILENAME_PREFIXES:
+                if name.startswith(prefix):
+                    return mime
+            exact_mime = _ZIP_FILENAMES.get(name)
+            if exact_mime is not None:
+                return exact_mime
+            # A wheel's metadata directory is at the archive root, not
+            # nested inside a directory such as a packaged virtual
+            # environment.
+            directory, separator, _ = name.partition(b"/")
+            if separator and directory.endswith(b".dist-info"):
+                return "application/x-wheel+zip"
+        # EPUB and OpenDocument store an uncompressed "mimetype" entry.
+        if name == b"mimetype" and not android_manifest:
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
@@ -423,7 +456,9 @@ def _classify_zip(data: bytes) -> str:
                 break
             content_size = zip64_size
         offset = extra_end + content_size
-    return "application/zip"
+    # A manifest with no library marker in the scanned entries is an APK,
+    # as it was when the manifest alone decided.
+    return _APK_MIME if android_manifest else "application/zip"
 
 
 def _has_theora_stream(data: bytes) -> bool:
