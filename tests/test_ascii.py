@@ -277,3 +277,42 @@ def test_detect_ansi_colored_log_end_to_end():
     assert result["encoding"] == "ascii"
     assert result["confidence"] == 0.99
     assert result["mime_type"] == "text/plain"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        # Bold and underlined, as ``man ls > ls.txt`` writes them on macOS
+        b"N\x08NA\x08AM\x08ME\x08E\n     l\x08ls\x08s - list files\n",
+        b"open the _\x08f_\x08i_\x08l_\x08e now\n",
+        # A progress display that goes back over its own output
+        b"Writing tables:  0/64\x08\x08\x08\x08\x0864/64\x08\x08\x08\x08\x08done \n",
+        # Cut off by max_bytes
+        b"N\x08NA\x08",
+        # Together with an ANSI escape sequence
+        b"\x1b[1mN\x08NA\x08A\x1b[0m\n",
+    ],
+)
+def test_ascii_with_backspaces_between_text(data: bytes):
+    assert detect_ascii(data) == DetectionResult("ascii", 0.99, None)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"\x08leading backspace",
+        b"text\n\x08after a line break",
+        b"text\x08\x01other control",
+        b"\x08" * 20,
+    ],
+)
+def test_ascii_with_other_backspaces(data: bytes):
+    assert detect_ascii(data) is None
+
+
+def test_detect_man_page_end_to_end():
+    bold = "".join(f"{char}\b{char}" for char in "SYNOPSIS").encode()
+    page = (bold + b"\n     ls [-l] [file ...]\n\n") * 20
+    result = chardet.detect(page)
+    assert result["encoding"] == "ascii"
+    assert result["mime_type"] == "text/plain"

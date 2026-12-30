@@ -129,6 +129,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
         "Archives & Containers",
     ),
     # Magic numbers - Documents & Data
+    (
+        b"\x00" * 128 + b"DICM\x02\x00\x00\x00UL\x04\x00\xc4\x00\x00\x00",
+        "DICM at offset 128",
+        "Documents & Data",
+    ),
     (b"%PDF-" + b"\x00" * 8, "Magic (25 50 44 46)", "Documents & Data"),
     (
         b"SQLite format 3\x00" + b"\x00" * 8,

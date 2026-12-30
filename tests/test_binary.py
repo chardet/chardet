@@ -1,6 +1,8 @@
 # tests/test_binary.py
 from __future__ import annotations
 
+import pytest
+
 from chardet.pipeline.binary import is_binary
 
 
@@ -125,3 +127,17 @@ def test_stray_esc_is_not_excused():
     """An ESC that starts no sequence counts as a binary indicator."""
     data = b"hello\x1b\x01world " * 10
     assert is_binary(data) is True
+
+
+@pytest.mark.parametrize("encoding", ["windows-1252", "euc-jp"])
+def test_overstruck_legacy_text_is_not_binary(encoding: str):
+    """Backspaces between text characters do not make legacy text binary."""
+    char, width = {"windows-1252": ("Ü", 1), "euc-jp": ("名", 2)}[encoding]
+    bold = char.encode(encoding) + b"\x08" * width + char.encode(encoding)
+    assert not is_binary((bold + b" text\n") * 20)
+
+
+def test_backspaces_do_not_excuse_other_controls():
+    """Other control bytes still indicate binary, and so does a stray BS."""
+    assert is_binary(b"N\x08N\x01\x02 text " * 20)
+    assert is_binary(b"\x01\x08\x01 text text " * 20)

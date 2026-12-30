@@ -160,6 +160,12 @@ Unreleased
 - Binary glTF models (``.glb``) are now ``model/gltf-binary``.
   (`jinshanshan1237 <https://github.com/jinshanshan1237>`_,
   `#522 <https://github.com/chardet/chardet/pull/522>`_)
+- DICOM medical images (``.dcm``) are now ``application/dicom``.  Many used
+  to come back as UTF-16 text, and most others as
+  ``application/octet-stream``.
+  (`Nohin Tafsir Rafi <https://github.com/rafixbo>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#527 <https://github.com/chardet/chardet/pull/527>`_)
 - A ZIP with Python packages in a subfolder, like an AWS Lambda layer, no
   longer comes back as a wheel.
   (`Sangram More <https://github.com/metraflaxtech-png>`_,
@@ -185,6 +191,11 @@ Unreleased
   (`tathankochi <https://github.com/tathankochi>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#524 <https://github.com/chardet/chardet/pull/524>`_)
+- XML, HTML, CSS, and Python files that start with a byte order mark now
+  get their own MIME type instead of ``text/plain``, as long as they declare
+  an encoding.
+  (`RahifMansoor <https://github.com/RahifMansoor>`_,
+  `#526 <https://github.com/chardet/chardet/pull/526>`_)
 - The test that checks UTF-7 decoding stays linear has much more room for
   timing noise.  It could fail on a correct build.
   (`c990china <https://github.com/c990china>`_;
