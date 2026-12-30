@@ -911,3 +911,25 @@ def test_utf7_source_map_check_is_linear() -> None:
     start = time.perf_counter()
     assert not _has_valid_utf7_sequences(data, len(data), len(data))
     assert time.perf_counter() - start < 1.0
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b'example.com. IN NAPTR 50 50 "s" "SIP+D2U" "" _sip._udp.example.com.',
+        b"  - flags: S\n    order: 10\n    service: SIP+D2U\n",  # octoDNS
+        b"SIP+D2U",
+    ],
+)
+def test_utf7_rejects_the_sip_service_of_a_naptr_record(data: bytes) -> None:
+    """``SIP+D2U`` is SIP over UDP (RFC 3263), not SIP and a Tibetan letter."""
+    assert detect_escape_encoding(data) is None
+    assert detect(data)["encoding"] == "ascii"
+
+
+def test_utf7_sip_service_leaves_other_runs_alone() -> None:
+    data = "; Telefonanlage B\u00fcro\n".encode("utf-7")
+    data += b'@ IN NAPTR 50 50 "s" "SIP+D2U" "" _sip._udp.example.com.\n'
+    assert detect(data)["encoding"] == "utf-7"
+    # the same run behind anything else is still a shift
+    assert detect("the letter \u0f65".encode("utf-7"))["encoding"] == "utf-7"
