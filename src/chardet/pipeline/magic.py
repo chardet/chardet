@@ -161,8 +161,7 @@ _NON_ESCAPE_BINARY_ASCII: bytes = _NON_TEXT_ASCII.translate(None, b"\x0e\x0f\x1b
 _TEXT_GATE_BYTES = 64
 
 # Signatures whose bytes are also the first characters of plausible UTF-16
-# or UTF-32 text.  Every other signature would need the text to open with
-    # the TrueType sfnt version, 00 01 00 00, so the engine string at a
+# or UTF-32 text.  Every other signature would need the text to open with a
 # control character, a private-use one, or an unlikely run of CJK.
 _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\xff\x0a",  # U+FF0A FULLWIDTH ASTERISK in UTF-16-BE
