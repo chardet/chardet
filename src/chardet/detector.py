@@ -114,13 +114,13 @@ class UniversalDetector:
         ignored until :meth:`reset` is called.
 
         :param byte_str: The next chunk of bytes to examine.
+        :raises TypeError: If *byte_str* is an ``int``, a ``str``, or ``None``.
         :raises ValueError: If called after :meth:`close` without a
             :meth:`reset`.
         """
         if self._closed:
             msg = "feed() called after close() without reset()"
             raise ValueError(msg)
-        validate_bytes_like(byte_str)
         if self._done:
             # The buffer already holds max_bytes exactly, which the pipeline
             # cannot tell apart from an input that was max_bytes long; only
@@ -128,6 +128,7 @@ class UniversalDetector:
             if byte_str:
                 self._input_truncated = True
             return
+        validate_bytes_like(byte_str)
         remaining = self._request.max_bytes - len(self._buffer)
         if remaining > 0:
             self._buffer.extend(byte_str[:remaining])
