@@ -200,6 +200,18 @@ _PCAPNG_BYTE_ORDERS: tuple[bytes, ...] = (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4
 _DICOM_OFFSET = 128
 _DICOM_SIGNATURE = b"DICM\x02\x00"
 
+# MATLAB MAT-files, level 5 and 7.3, open with 124 bytes of text ("MATLAB 5.0
+# MAT-file, Platform: ...").  The version and the endian indicator after it
+# are the bytes that text does not have.
+_MATLAB_SIGNATURE = b"MATLAB "
+_MATLAB_VERSION_OFFSET = 124
+_MATLAB_VERSIONS: tuple[bytes, ...] = (
+    b"\x00\x01IM",
+    b"\x01\x00MI",
+    b"\x00\x02IM",
+    b"\x02\x00MI",
+)
+
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
 _TAR_SIGNATURES: tuple[bytes, ...] = (b"ustar\x00", b"ustar ")
@@ -628,6 +640,12 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     # TIFF header, so that image viewers can open the file, is a TIFF above.
     if data.startswith(_DICOM_SIGNATURE, _DICOM_OFFSET):
         return _make_result("application/dicom")
+
+    # MATLAB MAT-file — the version and byte order after the header text
+    if data.startswith(_MATLAB_SIGNATURE) and data.startswith(
+        _MATLAB_VERSIONS, _MATLAB_VERSION_OFFSET
+    ):
+        return _make_result("application/x-matlab-data")
 
     # BMP — the signature alone matches text, so check the DIB header size.
     # It comes after TAR: a tar whose first member name is 15 bytes long and

@@ -134,6 +134,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
         "DICM at offset 128",
         "Documents & Data",
     ),
+    (
+        b"MATLAB 5.0 MAT-file".ljust(124) + b"\x00\x01IM",
+        "MATLAB header text and version at offset 124",
+        "Documents & Data",
+    ),
     (b"%PDF-" + b"\x00" * 8, "Magic (25 50 44 46)", "Documents & Data"),
     (
         b"SQLite format 3\x00" + b"\x00" * 8,
