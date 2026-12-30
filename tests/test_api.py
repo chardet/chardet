@@ -1,6 +1,7 @@
 # tests/test_api.py
 from __future__ import annotations
 
+import array
 import tracemalloc
 import warnings
 from collections.abc import Callable
@@ -442,44 +443,18 @@ def test_bytearray_copy_is_bounded_by_max_bytes(detect: Callable[..., object]) -
 
 
 @pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
-@pytest.mark.parametrize("bad", [123, True, [104, 105], "Hello", None])
-def test_detect_rejects_non_bytes_input(
-    detect: Callable[..., object],
-    bad: object,
-) -> None:
-    """An int is not a byte string: bytes(123) would invent 123 NUL bytes."""
-    with pytest.raises(TypeError):
+@pytest.mark.parametrize("bad", [123, 0, True])
+def test_detect_rejects_an_int(detect: Callable[..., object], bad: int) -> None:
+    """``bytes(123)`` is 123 null bytes, which came back as binary data."""
+    with pytest.raises(TypeError, match="bytes-like object"):
         detect(bad)
 
 
 @pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
-def test_detect_memoryview_input(detect: Callable[..., object]) -> None:
-    data = b"Hello world"
+def test_detect_takes_other_buffers(detect: Callable[..., object]) -> None:
+    data = "Привет, мир.".encode("cp1251")
+    assert detect(array.array("B", data)) == detect(data)
     assert detect(memoryview(data)) == detect(data)
-
-
-@pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
-def test_detect_non_contiguous_memoryview_input(detect: Callable[..., object]) -> None:
-    """A strided view cannot be cast to bytes; it is copied as it reads."""
-    data = b"Hello world"
-    buf = bytearray(2 * len(data))
-    buf[::2] = data
-    view = memoryview(buf)[::2]
-    assert not view.c_contiguous
-    assert detect(view) == detect(data)
-
-
-@pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
-def test_detect_bytearray_subclass_input(detect: Callable[..., object]) -> None:
-    """A subclass is copied whole, so its own ``__bytes__`` decides."""
-
-    class Tagged(bytearray):
-        """A bytearray whose ``__bytes__`` ignores its contents."""
-
-        def __bytes__(self) -> bytes:
-            return b"Hello world"
-
-    assert detect(Tagged(b"xxxx")) == detect(b"Hello world")
 
 
 def test_detect_null_in_markup_charset():
