@@ -281,10 +281,18 @@ _FTYP_OFFSET = 4
 # window cut off inside the box, and is still far below the size that ASCII
 # text in bytes 0-3 would claim.
 _FTYP_MAX_TRUNCATED_BOX_SIZE = 1024
-# Brand → MIME type for image ftyp brands
+# Brand → MIME type for image ftyp brands.  The HEIC and HEIF brands are
+# the ones the IANA media type registrations name: image/heic covers the
+# multiview (heim) and scalable (heis) still-image brands as well as
+# heic/heix, and the sequence brands have their own media types.  mif2 is
+# newer than those registrations; MP4RA lists it as a HEIF brand like mif1.
 _FTYP_AVIF_BRANDS: frozenset[bytes] = frozenset({b"avif", b"avis"})
-_FTYP_HEIC_BRANDS: frozenset[bytes] = frozenset({b"heic", b"heix"})
-_FTYP_HEIF_BRANDS: frozenset[bytes] = frozenset({b"mif1", b"msf1"})
+_FTYP_HEIC_BRANDS: frozenset[bytes] = frozenset({b"heic", b"heix", b"heim", b"heis"})
+_FTYP_HEIC_SEQUENCE_BRANDS: frozenset[bytes] = frozenset(
+    {b"hevc", b"hevx", b"hevm", b"hevs"}
+)
+_FTYP_HEIF_BRANDS: frozenset[bytes] = frozenset({b"mif1", b"mif2"})
+_FTYP_HEIF_SEQUENCE_BRANDS: frozenset[bytes] = frozenset({b"msf1"})
 # Canon puts the "crx " brand on CR3 photos and on Cinema RAW Light video
 # (.crm).  The codec version string, at the same offset in both, differs.
 _FTYP_CR3_BRAND = b"crx "
@@ -467,8 +475,12 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
                 return _make_result("image/avif")
             if brand in _FTYP_HEIC_BRANDS:
                 return _make_result("image/heic")
+            if brand in _FTYP_HEIC_SEQUENCE_BRANDS:
+                return _make_result("image/heic-sequence")
             if brand in _FTYP_HEIF_BRANDS:
                 return _make_result("image/heif")
+            if brand in _FTYP_HEIF_SEQUENCE_BRANDS:
+                return _make_result("image/heif-sequence")
             if brand == _FTYP_CR3_BRAND and not data.startswith(
                 _CRM_CODEC, _CANON_CODEC_OFFSET
             ):
