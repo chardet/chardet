@@ -179,6 +179,8 @@ def test_empty_zip_archive(comment: bytes) -> None:
         # Blender: signature, pointer size, byte order, version, first block
         (b"BLENDER-v402REND" + b"\x00" * 32, "application/x-blender"),
         (b"BLENDER_V280GLOB" + b"\x00" * 32, "application/x-blender"),
+        # Blender 5.0+: 17-byte header, format version, four-digit version
+        (b"BLENDER17-01v0500REND" + b"\x00" * 32, "application/x-blender"),
         # pcap: signature, then version 2.4, in both byte orders and with
         # microsecond and nanosecond timestamps
         (struct.pack("<I2H", 0xA1B2C3D4, 2, 4), "application/vnd.tcpdump.pcap"),
@@ -446,6 +448,9 @@ def test_detect_magic_bmp_text_false_positive(data: bytes) -> None:
         b"BLENDER-x402REND" + b"\x00" * 32,
         b"BLENDER-v40xREND" + b"\x00" * 32,
         b"BLENDER-v402",
+        b"BLENDER17-01v0500 release notes\n",
+        b"BLENDER17-01v050xREND" + b"\x00" * 32,
+        b"BLENDER17-01v0500",
     ],
 )
 def test_detect_magic_blender_text_false_positive(data: bytes) -> None:
