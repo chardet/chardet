@@ -207,3 +207,20 @@ def test_equivalence_with_detect(label: str, data: bytes, chunk_size: int | None
         f"[{label}, chunk={chunk_size}] "
         f"detector={result['language']}, detect={expected['language']}"
     )
+
+
+@pytest.mark.parametrize("bad", [123, 0, True, "hello", None])
+def test_feed_rejects_non_bytes(bad: object) -> None:
+    """feed() rejects what detect() rejects, with the same message."""
+    detector = UniversalDetector()
+    with pytest.raises(TypeError, match="bytes-like object"):
+        detector.feed(bad)
+
+
+def test_feed_ignores_everything_once_done() -> None:
+    """Data past *max_bytes* is ignored, so a late ``None`` is no error."""
+    detector = UniversalDetector(max_bytes=4)
+    detector.feed(b"abcdef")
+    assert detector.done
+    detector.feed(None)
+    assert detector.close()["encoding"] == "ascii"
