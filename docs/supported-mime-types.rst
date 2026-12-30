@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **91 MIME types** across binary and text
+chardet identifies **93 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -134,8 +134,12 @@ identified them, or default to ``text/plain``.
      - Magic (GIF89a)
    * - ``image/heic``
      - ftyp brand (heic)
+   * - ``image/heic-sequence``
+     - ftyp brand (hevc)
    * - ``image/heif``
      - ftyp brand (mif1)
+   * - ``image/heif-sequence``
+     - ftyp brand (msf1)
    * - ``image/jp2``
      - JPEG 2000 signature box
    * - ``image/jpeg``
