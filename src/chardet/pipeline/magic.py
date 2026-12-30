@@ -76,6 +76,12 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # Documents / Data
     (b"%PDF-", "application/pdf"),
     (b"SQLite format 3\x00", "application/x-sqlite3"),
+    # Microsoft Access databases (.mdb on Jet, .accdb on ACE) open with
+    # the TrueType sfnt version, 00 01 00 00, so the engine string at
+    # offset 4 has to be part of the signature -- and these entries have
+    # to precede the font entry below, or a database reads as a font.
+    (b"\x00\x01\x00\x00Standard Jet DB", "application/vnd.ms-access"),
+    (b"\x00\x01\x00\x00Standard ACE DB", "application/vnd.ms-access"),
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
     (b"glTF", "model/gltf-binary"),
@@ -155,7 +161,8 @@ _NON_ESCAPE_BINARY_ASCII: bytes = _NON_TEXT_ASCII.translate(None, b"\x0e\x0f\x1b
 _TEXT_GATE_BYTES = 64
 
 # Signatures whose bytes are also the first characters of plausible UTF-16
-# or UTF-32 text.  Every other signature would need the text to open with a
+# or UTF-32 text.  Every other signature would need the text to open with
+    # the TrueType sfnt version, 00 01 00 00, so the engine string at a
 # control character, a private-use one, or an unlikely run of CJK.
 _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\xff\x0a",  # U+FF0A FULLWIDTH ASTERISK in UTF-16-BE
