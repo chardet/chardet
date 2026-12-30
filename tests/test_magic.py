@@ -666,6 +666,9 @@ class TestZipSubtypeDetection:
             [b"AndroidManifest.xml", b"R.txt", b"classes.jar"],
             [b"R.txt", b"AndroidManifest.xml", b"classes.jar"],
             [b"classes.jar", b"AndroidManifest.xml"],
+            # R.txt alone in the window: a library archive whose
+            # classes.jar starts past the scan limit looks like this.
+            [b"AndroidManifest.xml", b"R.txt"],
             [
                 b"AndroidManifest.xml",
                 b"META-INF/com/android/build/gradle/aar-metadata.properties",
@@ -676,13 +679,28 @@ class TestZipSubtypeDetection:
         """An Android library archive (.aar) is not an installable APK.
 
         It holds the same root AndroidManifest.xml, so the manifest alone
-        cannot name the package type; classes.jar, R.txt and the AAR
-        metadata entry only occur in the library layout.
+        cannot name the package type; classes.jar and the AAR metadata
+        entry only occur in the library layout.
         """
         data = b"".join(_make_zip_local_entry(name, b"\x00" * 20) for name in entries)
         result = detect_magic(data)
         assert result is not None
         assert result.mime_type == "application/zip"
+
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            [b"AndroidManifest.xml", b"R.txt", b"classes.dex"],
+            [b"R.txt", b"AndroidManifest.xml", b"resources.arsc"],
+            [b"AndroidManifest.xml", b"R.txt", b"classes2.dex"],
+        ],
+    )
+    def test_apk_with_root_r_txt_stays_an_apk(self, entries: list[bytes]) -> None:
+        """An APK can carry a root R.txt; its dex/resources decide."""
+        data = b"".join(_make_zip_local_entry(name, b"\x00" * 20) for name in entries)
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/vnd.android.package-archive"
 
     # --- EPUB ---
 
