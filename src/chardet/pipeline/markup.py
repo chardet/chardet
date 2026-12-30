@@ -150,7 +150,8 @@ _CONTENT_CHARSET_RE = re.compile(
 # https://peps.python.org/pep-0263/
 _PEP263_RE = re.compile(rb"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
 _PEP263_BLANK_RE = re.compile(rb"^[ \t\f]*(?:[#\r]|$)")
-_PEP263_LINE_SPLIT_RE = re.compile(rb"\r\n|\r|\n")
+# A CRLF file written in text mode on Windows ends its lines with "\r\r\n".
+_PEP263_LINE_SPLIT_RE = re.compile(rb"\r*\n|\r")
 
 # Charset declarations in EBCDIC-encoded markup, matched against a cp037
 # decode of the head.  Letters, digits, and the anchor characters ``<``,

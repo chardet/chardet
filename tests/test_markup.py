@@ -1416,6 +1416,11 @@ def test_xml_declaration_after_a_comment(lead: bytes):
             [Declaration("cp1252", "text/x-python")],
             id="formfeed-inside-comment-not-a-line-break",
         ),
+        pytest.param(
+            b"#!/usr/bin/python\r\r\n# coding: cp1252\r\r\nx = '\x80'\r\r\n",
+            [Declaration("cp1252", "text/x-python")],
+            id="doubled-cr-is-one-line-ending",
+        ),
     ],
 )
 def test_pep263_cr_only_line_endings(source: bytes, expected: list[Declaration]):
