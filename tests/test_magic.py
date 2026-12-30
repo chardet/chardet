@@ -797,6 +797,27 @@ class TestZipSubtypeDetection:
         truncated = data[: data.index(b"PK\x07\x08")]
         assert chardet.detect(truncated)["mime_type"] == "application/zip"
 
+    @pytest.mark.parametrize("streamed", [False, True])
+    def test_zip64_mimetype(self, *, streamed: bool) -> None:
+        mime = b"application/vnd.oasis.opendocument.text"
+        # Python 3.10's zipfile writes small sizes back into the local header
+        # even with force_zip64=True. Exercise the sentinels directly.
+        size = 0 if streamed else len(mime)
+        extra = struct.pack("<HHQQ", 1, 16, size, size)
+        header = bytearray(_make_zip_local_entry(b"mimetype"))
+        header[4:6] = (45).to_bytes(2, "little")
+        header[18:26] = b"\xff" * 8
+        header[28:30] = len(extra).to_bytes(2, "little")
+        if streamed:
+            # A descriptor signature can be part of the payload itself.
+            header[6:8] = (8).to_bytes(2, "little")
+            data = bytes(header) + extra + mime + b"PK\x07\x08more"
+            assert chardet.detect(data)["mime_type"] == "application/zip"
+        else:
+            data = bytes(header) + extra + mime
+            assert chardet.detect(data)["mime_type"] == mime.decode("ascii")
+            assert chardet.detect(data[:-1])["mime_type"] == "application/zip"
+
     def test_odt_detected(self) -> None:
         data = _make_zip_local_entry(
             b"mimetype", b"application/vnd.oasis.opendocument.text"
