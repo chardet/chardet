@@ -49,6 +49,10 @@ Unreleased
   happened to about 1 in 440 real ones.
   (`Himavanth Karpurapu <https://github.com/himavanthkar>`_,
   `#515 <https://github.com/chardet/chardet/pull/515>`_)
+- ``SIP+D2U`` in a DNS zone file no longer makes the file come back as
+  UTF-7.
+  (`Himavanth Karpurapu <https://github.com/himavanthkar>`_,
+  `#517 <https://github.com/chardet/chardet/pull/517>`_)
 - Small ``.ico`` files no longer come back as UTF-16 text, and neither does
   the start of a TrueType font or icon.
   (`JING Huihao <https://github.com/Egbertjing>`_,
@@ -112,6 +116,17 @@ Unreleased
   (`Salaheddine Naslouby <https://github.com/naslouby-salahe>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#507 <https://github.com/chardet/chardet/pull/507>`_)
+- HEIC and HEIF image sequences are now ``image/heic-sequence`` and
+  ``image/heif-sequence``, instead of ``video/mp4`` or ``image/heif``.
+  Photos with the rarer ``heim``, ``heis``, and ``mif2`` brands are no
+  longer ``video/mp4`` either.
+  (`Hussain Ali <https://github.com/hussain301>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#516 <https://github.com/chardet/chardet/pull/516>`_)
+- OpenDocument templates (``.ott``, ``.ots``, ``.otp``, and ``.otg``) now
+  have their own MIME types instead of ``application/zip``.
+  (`过冰客 <https://github.com/guobingke>`_,
+  `#518 <https://github.com/chardet/chardet/pull/518>`_)
 - RF64 recordings, the kind of WAV file used past 4 GB, are now
   ``audio/wav`` instead of ``application/octet-stream``.
   (`waya <https://github.com/wycoding>`_,

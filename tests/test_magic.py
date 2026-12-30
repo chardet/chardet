@@ -82,7 +82,17 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"\x00\x00\x00\x1cftyp" + b"avif" + b"\x00" * 16, "image/avif"),
         (b"\x00\x00\x00\x1cftyp" + b"heic" + b"\x00" * 16, "image/heic"),
         (b"\x00\x00\x00\x1cftyp" + b"heix" + b"\x00" * 16, "image/heic"),
+        # multiview and scalable HEIC still images
+        (b"\x00\x00\x00\x1cftyp" + b"heim" + b"\x00" * 16, "image/heic"),
+        (b"\x00\x00\x00\x1cftyp" + b"heis" + b"\x00" * 16, "image/heic"),
+        # HEIC image sequences
+        (b"\x00\x00\x00\x1cftyp" + b"hevc" + b"\x00" * 16, "image/heic-sequence"),
+        (b"\x00\x00\x00\x1cftyp" + b"hevx" + b"\x00" * 16, "image/heic-sequence"),
+        (b"\x00\x00\x00\x1cftyp" + b"hevm" + b"\x00" * 16, "image/heic-sequence"),
+        (b"\x00\x00\x00\x1cftyp" + b"hevs" + b"\x00" * 16, "image/heic-sequence"),
         (b"\x00\x00\x00\x1cftyp" + b"mif1" + b"\x00" * 16, "image/heif"),
+        (b"\x00\x00\x00\x1cftyp" + b"mif2" + b"\x00" * 16, "image/heif"),
+        (b"\x00\x00\x00\x1cftyp" + b"msf1" + b"\x00" * 16, "image/heif-sequence"),
         # Canon CR3 raw photo
         (b"\x00\x00\x00\x18ftypcrx \x00\x00\x00\x01crx isom", "image/x-canon-cr3"),
         # Canon Cinema RAW Light video, which has the same brand
@@ -733,6 +743,15 @@ class TestZipSubtypeDetection:
         result = detect_magic(data)
         assert result is not None
         assert result.mime_type == "application/vnd.oasis.opendocument.graphics"
+
+    @pytest.mark.parametrize(
+        "kind", ["text", "spreadsheet", "presentation", "graphics"]
+    )
+    def test_opendocument_template(self, kind: str) -> None:
+        """LibreOffice templates store their own MIME type in the ZIP."""
+        mime = f"application/vnd.oasis.opendocument.{kind}-template"
+        data = _make_zip_local_entry(b"mimetype", mime.encode("ascii"))
+        assert chardet.detect(data)["mime_type"] == mime
 
     # --- False positive resistance ---
 
