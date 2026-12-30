@@ -62,6 +62,9 @@ def test_empty_zip_archive(comment: bytes) -> None:
         # OpenEXR: magic number, version 2, then the flag bytes
         (b"\x76\x2f\x31\x01\x02\x00\x00\x00" + b"\x00" * 8, "image/x-exr"),
         (b"qoif" + b"\x00" * 8, "image/qoi"),
+        # Binary glTF, versions 1 and 2
+        (b"glTF\x01\x00\x00\x00\x40\x00\x00\x00", "model/gltf-binary"),
+        (b"glTF\x02\x00\x00\x00\x40\x00\x00\x00", "model/gltf-binary"),
         (b"\x00\x00\x01\x00" + b"\x00" * 8, "image/vnd.microsoft.icon"),
         # JPEG XL container (12-byte signature)
         (
