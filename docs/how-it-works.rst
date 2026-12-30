@@ -139,7 +139,8 @@ order:
 10. **CJK Gating** — Eliminates CJK candidates that lack genuine
     multi-byte structure. Checks pair ratio, high-byte count, byte
     coverage, and lead byte diversity to prevent false CJK matches on
-    single-byte data.
+    single-byte data. All hiragana share one lead byte and all katakana
+    another, so text in kana alone passes on its number of distinct kana.
 
 11. **Structural Probing** — For multi-byte encodings (CJK), analyzes
     byte sequences to verify they follow the encoding's structural rules
