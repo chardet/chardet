@@ -777,6 +777,22 @@ class TestZipSubtypeDetection:
         truncated = data[: data.index(b"PK\x07\x08")]
         assert chardet.detect(truncated)["mime_type"] == "application/zip"
 
+    def test_zip64_mimetype(self) -> None:
+        mime = b"application/vnd.oasis.opendocument.text"
+        output = io.BytesIO()
+        with (
+            zipfile.ZipFile(output, "w") as archive,
+            archive.open("mimetype", "w", force_zip64=True) as entry,
+        ):
+            entry.write(mime)
+
+        data = output.getvalue()
+        assert chardet.detect(data)["mime_type"] == mime.decode("ascii")
+        assert (
+            chardet.detect(data[: data.index(mime) + 10])["mime_type"]
+            == "application/zip"
+        )
+
     def test_odt_detected(self) -> None:
         data = _make_zip_local_entry(
             b"mimetype", b"application/vnd.oasis.opendocument.text"

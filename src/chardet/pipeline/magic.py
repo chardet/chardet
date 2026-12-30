@@ -383,6 +383,10 @@ def _classify_zip(data: bytes) -> str:
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
                 content_len = int.from_bytes(scan[idx + 22 : idx + 26], "little")
+                if content_len == 0xFFFFFFFF:
+                    # Stored entries have equal compressed and uncompressed sizes.
+                    extra = scan[name_start + name_len : content_start]
+                    content_len = _zip64_compressed_size(extra) or 0
                 # A streaming ZIP writer cannot patch the local sizes.
                 # The descriptor signature delimits the stored MIME string.
                 if flags & 0x0008 and not content_len:
