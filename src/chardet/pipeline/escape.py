@@ -500,6 +500,11 @@ def _has_valid_utf7_sequences(data: bytes, max_start: int, max_end: int) -> bool
         if b64_len >= 3 and not any(b in _B64_UPPERCASE for b in b64_data):
             start = i
             continue
+        # Guard G: "SIP+D2U" is SIP over UDP in the NAPTR records of a DNS zone
+        # (RFC 3263).  "+D2U" would be a Tibetan letter.
+        if data[max(shift_pos - 3, 0) : i] == b"SIP+D2U":
+            start = i
+            continue
         # Accept if base64 content is valid UTF-16BE (padding bits check
         # prevents false positives).  Terminator can be '-', any non-Base64
         # byte, or end of data — all per RFC 2152.

@@ -713,3 +713,28 @@ def test_cli_closed_stdout_is_not_an_error(
     f.write_bytes(b"Hello world")
     monkeypatch.setattr(sys, "stdout", None)
     main([str(f)])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="not a valid Windows file name")
+def test_cli_escapes_control_characters_in_file_names(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    """A newline or an ESC in a file name stays on the line it belongs to."""
+    f = tmp_path / "a\nforged: \x1b[31m.txt"
+    f.write_bytes(b"Hello")
+    main([str(f), str(tmp_path / "gone\n\x1b[31m.txt")])
+    out, err = capsys.readouterr()
+    assert out == f"{tmp_path}/a\\x0aforged: \\x1b[31m.txt: ascii with confidence 1.0\n"
+    assert err.count("\n") == 1
+    assert "\x1b" not in err
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a backslash is a separator there")
+def test_cli_leaves_backslashes_in_file_names_alone(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    """Every Windows path has them."""
+    f = tmp_path / "C:\\Users\\a.txt"
+    f.write_bytes(b"Hello")
+    main([str(f)])
+    assert capsys.readouterr().out.startswith(f"{tmp_path}/C:\\Users\\a.txt: ascii")

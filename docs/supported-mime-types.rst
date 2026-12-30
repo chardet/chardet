@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **92 MIME types** across binary and text
+chardet identifies **98 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -44,11 +44,19 @@ identified them, or default to ``text/plain``.
      - Magic (4d 53 43 46)
    * - ``application/vnd.oasis.opendocument.graphics``
      - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.graphics-template``
+     - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.presentation``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.presentation-template``
      - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.spreadsheet``
      - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.spreadsheet-template``
+     - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.text``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.text-template``
      - ZIP mimetype entry
    * - ``application/vnd.openxmlformats-officedocument.presentationml.presentation``
      - ZIP entry (ppt/)
@@ -134,8 +142,12 @@ identified them, or default to ``text/plain``.
      - Magic (GIF89a)
    * - ``image/heic``
      - ftyp brand (heic)
+   * - ``image/heic-sequence``
+     - ftyp brand (hevc)
    * - ``image/heif``
      - ftyp brand (mif1)
+   * - ``image/heif-sequence``
+     - ftyp brand (msf1)
    * - ``image/jp2``
      - JPEG 2000 signature box
    * - ``image/jpeg``
