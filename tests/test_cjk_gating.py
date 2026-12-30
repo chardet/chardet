@@ -67,6 +67,34 @@ def test_real_korean_still_detected():
     assert result[0].encoding in _CJK_ENCODINGS
 
 
+@pytest.mark.parametrize("encoding", ["cp932", "euc_jp"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ありがとうございます。",
+        "よろしくお願いいたします。",
+        "はじめにお読みください.txt",
+        "ソフトウェアアップデートサーバーエラー",
+    ],
+)
+def test_kana_text_passes_the_lead_byte_diversity_gate(
+    text: str, encoding: str
+) -> None:
+    """All hiragana share one lead byte, and all katakana another."""
+    data = text.encode(encoding)
+    result = chardet.detect(data, compat_names=False)
+    assert result["language"] == "ja"
+    assert result["encoding"] is not None
+    assert data.decode(result["encoding"]) == text
+
+
+def test_repeated_kana_pair_does_not_pass_the_lead_byte_diversity_gate() -> None:
+    """One pair over and over is no evidence of Japanese."""
+    data = "ああああああああ".encode("euc_jp")
+    result = chardet.detect(data, compat_names=False)
+    assert result["encoding"] not in _CJK_ENCODINGS
+
+
 def test_german_macroman_not_detected_as_cjk() -> None:
     """German mac-roman text must not be detected as cp932."""
     test_file = (

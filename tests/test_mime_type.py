@@ -435,3 +435,53 @@ def test_none_none_files_have_correct_mime_types() -> None:
             f"{filename}: expected mime_type={expected_mime}, got={result['mime_type']}"
         )
     assert tested > 0, "no test data files found in None-None directory"
+
+
+_MARKED_UP_FILES = {
+    "text/xml": '<?xml version="1.0"?>\n<a>ok</a>\n',
+    "text/html": '<!DOCTYPE html><meta charset="utf-8"><p>ok</p>\n',
+    "text/css": '@charset "utf-8";\nbody { color: red; }\n',
+}
+
+
+@pytest.mark.parametrize("mime_type", sorted(_MARKED_UP_FILES))
+@pytest.mark.parametrize(
+    ("bom", "codec", "encoding"),
+    [
+        (b"\xef\xbb\xbf", "utf-8", "UTF-8-SIG"),
+        (b"\xff\xfe", "utf-16-le", "UTF-16"),
+        (b"\xfe\xff", "utf-16-be", "UTF-16"),
+        (b"\xff\xfe\x00\x00", "utf-32-le", "UTF-32"),
+        (b"\x00\x00\xfe\xff", "utf-32-be", "UTF-32"),
+    ],
+)
+def test_markup_mime_type_behind_a_bom(
+    bom: bytes, codec: str, encoding: str, mime_type: str
+) -> None:
+    """A byte order mark names the encoding and leaves the file markup."""
+    text = _MARKED_UP_FILES[mime_type]
+    # An XML declaration has to name an encoding for the scan to see it.
+    text = text.replace(
+        '1.0"?>', f'1.0" encoding="{codec.removesuffix("-le").removesuffix("-be")}"?>'
+    )
+    data = bom + text.encode(codec)
+    result = chardet.detect(data)
+    assert result["encoding"] == encoding
+    assert result["mime_type"] == mime_type
+    assert chardet.detect_all(data)[0]["mime_type"] == mime_type
+    detector = UniversalDetector()
+    detector.feed(data)
+    assert detector.close()["mime_type"] == mime_type
+
+
+def test_pep263_mime_type_behind_a_bom() -> None:
+    data = b"\xef\xbb\xbf# -*- coding: utf-8 -*-\nprint('hello')\n"
+    result = chardet.detect(data)
+    assert result["encoding"] == "UTF-8-SIG"
+    assert result["mime_type"] == "text/x-python"
+
+
+@pytest.mark.parametrize("codec", ["utf-8-sig", "utf-16", "utf-32"])
+def test_plain_text_behind_a_bom_stays_plain(codec: str) -> None:
+    data = "Nothing is declared here, not even a <p>.\n".encode(codec)
+    assert chardet.detect(data)["mime_type"] == "text/plain"
