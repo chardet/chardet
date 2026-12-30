@@ -81,7 +81,10 @@ order:
 5. **Binary Detection** — If more than 1% of the bytes are control
    bytes other than whitespace (nulls included), and the data is neither
    valid UTF-8, nor ASCII with sparse nulls, nor shaped like EBCDIC
-   text, it is classified as binary (encoding ``None``).
+   text, it is classified as binary (encoding ``None``). Control
+   bytes that belong to ANSI escape sequences don't count, and neither do
+   backspaces between text characters, which manual pages use for bold
+   and underlined text.
 
 6. **Markup Charset** — Extracts explicit charset declarations from
    ``<meta charset="...">`` tags and ``http-equiv="Content-Type"``
