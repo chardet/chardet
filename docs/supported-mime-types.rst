@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **99 MIME types** across binary and text
+chardet identifies **101 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -26,6 +26,8 @@ identified them, or default to ``text/plain``.
      - Default for unknown binary
    * - ``application/pdf``
      - Magic (25 50 44 46)
+   * - ``application/tzif``
+     - Magic (54 5a 69 66)
    * - ``application/vnd.android.dex``
      - Magic (64 65 78 0a)
    * - ``application/vnd.android.package-archive``
@@ -38,6 +40,8 @@ identified them, or default to ``text/plain``.
      - Magic (!<arch>, first member debian-binary)
    * - ``application/vnd.hdfgroup.hdf5``
      - Magic (89 48 44 46)
+   * - ``application/vnd.iccprofile``
+     - acsp at offset 36, version at offset 8
    * - ``application/vnd.microsoft.portable-executable``
      - Magic (4d 5a)
    * - ``application/vnd.ms-asf``

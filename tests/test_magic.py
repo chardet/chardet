@@ -158,6 +158,24 @@ def test_empty_zip_archive(comment: bytes) -> None:
             "application/dicom",
         ),
         (b"\x00" * 257 + b"ustar " + b"\x00" * 8, "application/x-tar"),
+        # TZif, versions 1 and 2
+        (b"TZif" + b"\x00" * 20 + b"\x00\x00\x00\x01", "application/tzif"),
+        (b"TZif2" + b"\x00" * 19 + b"\x00\x00\x00\x04", "application/tzif"),
+        # ICC profiles, version 2.3 for a monitor and 4.1 for a printer
+        (
+            (
+                b"\x00\x00\x1b\x0alcms\x02\x30\x00\x00mntrRGB XYZ "
+                b"\x07\xd4\x00\x08\x00\x0d\x00\x0c\x00\x12\x00\x06acspMSFT"
+            ),
+            "application/vnd.iccprofile",
+        ),
+        (
+            (
+                b"\x00\x0a\xf8\x90APPL\x04\x10\x00\x00prtrCMYKLab "
+                b"\x07\xd7\x00\x07\x00\x1b\x00\x0b\x00\x0b\x00\x1dacspMSFT"
+            ),
+            "application/vnd.iccprofile",
+        ),
         # Documents / Data
         (b"%PDF-" + b"\x00" * 8, "application/pdf"),
         (b"SQLite format 3\x00" + b"\x00" * 8, "application/x-sqlite3"),
@@ -454,6 +472,18 @@ def test_detect_magic_bmp_text_false_positive(data: bytes) -> None:
     Without a known DIB header size at offset 14, the two-letter signature
     is just the start of a word.
     """
+    assert detect_magic(data) is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"TZif is the format of the files in /usr/share/zoneinfo.\n",
+        b"The signature of an ICC profile is \nacsp, at offset 36.\n",
+    ],
+)
+def test_detect_magic_tzif_and_icc_text(data: bytes) -> None:
+    """Text about the formats is text."""
     assert detect_magic(data) is None
 
 

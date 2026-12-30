@@ -79,6 +79,8 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
     (b"glTF", "model/gltf-binary"),
+    # Compiled time zone data, as in /usr/share/zoneinfo (RFC 9636)
+    (b"TZif", "application/tzif"),
     (b"\x00asm", "application/wasm"),
     # OLE2 compound file: .doc, .xls, .ppt, .msg, .msi
     (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/x-ole-storage"),
@@ -199,6 +201,12 @@ _PCAPNG_BYTE_ORDERS: tuple[bytes, ...] = (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4
 # some files leave it out.
 _DICOM_OFFSET = 128
 _DICOM_SIGNATURE = b"DICM\x02\x00"
+
+# ICC color profiles have "acsp" at offset 36.  Text can have those letters
+# there too, so check the major version at offset 8: 2, 4 or 5 so far.
+_ICC_OFFSET = 36
+_ICC_SIGNATURE = b"acsp"
+_ICC_MAX_MAJOR_VERSION = 5
 
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
@@ -628,6 +636,13 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     # TIFF header, so that image viewers can open the file, is a TIFF above.
     if data.startswith(_DICOM_SIGNATURE, _DICOM_OFFSET):
         return _make_result("application/dicom")
+
+    # ICC profile — "acsp" at offset 36 and a known major version at offset 8
+    if (
+        data.startswith(_ICC_SIGNATURE, _ICC_OFFSET)
+        and data[8] <= _ICC_MAX_MAJOR_VERSION
+    ):
+        return _make_result("application/vnd.iccprofile")
 
     # BMP — the signature alone matches text, so check the DIB header size.
     # It comes after TAR: a tar whose first member name is 15 bytes long and

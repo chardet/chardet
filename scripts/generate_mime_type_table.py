@@ -134,6 +134,12 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
         "DICM at offset 128",
         "Documents & Data",
     ),
+    (b"TZif2" + b"\x00" * 15, "Magic (54 5a 69 66)", "Documents & Data"),
+    (
+        b"\x00" * 8 + b"\x04" + b"\x00" * 27 + b"acsp",
+        "acsp at offset 36, version at offset 8",
+        "Documents & Data",
+    ),
     (b"%PDF-" + b"\x00" * 8, "Magic (25 50 44 46)", "Documents & Data"),
     (
         b"SQLite format 3\x00" + b"\x00" * 8,
