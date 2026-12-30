@@ -9,7 +9,7 @@ from typing import ClassVar
 
 from chardet import _utils
 from chardet._request import DetectionRequest
-from chardet._utils import DEFAULT_MAX_BYTES
+from chardet._utils import DEFAULT_MAX_BYTES, validate_bytes_like
 from chardet.enums import EncodingEra, LanguageFilter
 from chardet.output_names import PREFERRED_SUPERSET
 from chardet.pipeline import _NONE_RESULT, DetectionDict
@@ -120,6 +120,7 @@ class UniversalDetector:
         if self._closed:
             msg = "feed() called after close() without reset()"
             raise ValueError(msg)
+        validate_bytes_like(byte_str)
         if self._done:
             # The buffer already holds max_bytes exactly, which the pipeline
             # cannot tell apart from an input that was max_bytes long; only

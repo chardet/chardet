@@ -207,3 +207,11 @@ def test_equivalence_with_detect(label: str, data: bytes, chunk_size: int | None
         f"[{label}, chunk={chunk_size}] "
         f"detector={result['language']}, detect={expected['language']}"
     )
+
+
+@pytest.mark.parametrize("bad", [123, 0, True, "hello", None])
+def test_feed_rejects_non_bytes(bad):
+    """feed() rejects what detect() rejects, with the same message."""
+    detector = UniversalDetector()
+    with pytest.raises(TypeError, match="bytes-like object"):
+        detector.feed(bad)

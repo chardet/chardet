@@ -26,6 +26,20 @@ _DECODE_CHUNK_SIZE: int = 1 << 20
 #: Default minimum confidence threshold for filtering results.
 MINIMUM_THRESHOLD: float = 0.20
 
+
+def validate_bytes_like(byte_str: object) -> None:
+    """Raise TypeError if *byte_str* cannot be detection input.
+
+    An ``int`` is an error: ``bytes(123)`` would make up 123 null bytes.
+    A ``str`` has no encoding to detect yet, and ``None`` is not data.
+    Other types are left to ``bytes()`` / ``bytearray.extend``, which
+    accept the buffer protocol and iterables of ints.
+    """
+    if byte_str is None or isinstance(byte_str, (int, str)):
+        msg = f"expected a bytes-like object, not {type(byte_str).__name__}"
+        raise TypeError(msg)
+
+
 #: Cache of incremental-decoder classes, keyed by encoding name.
 #:
 #: :func:`decodes_without_error` is called for every candidate the validity
