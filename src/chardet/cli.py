@@ -72,6 +72,13 @@ ISO_TO_LANGUAGE: dict[str, str] = {
 }
 
 
+#: Control characters as ``\xNN``, so that a file name cannot start a new line
+#: of output or send a command to the terminal.
+_CONTROL_ESCAPES: dict[int, str] = {
+    code: f"\\x{code:02x}" for code in (*range(0x20), *range(0x7F, 0xA0))
+}
+
+
 def _parse_encoding_list(raw: str | None) -> list[str] | None:
     """Parse a comma-separated CLI encoding filter.
 
@@ -251,7 +258,7 @@ def _run(
 ) -> None:
     errors = 0
     for filepath in filepaths:
-        label = "stdin" if filepath == "-" else filepath
+        label = "stdin" if filepath == "-" else filepath.translate(_CONTROL_ESCAPES)
         try:
             # One byte past the cap lets detect() distinguish truncated
             # input from input that ends exactly at the cap.

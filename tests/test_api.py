@@ -1,6 +1,7 @@
 # tests/test_api.py
 from __future__ import annotations
 
+import array
 import tracemalloc
 import warnings
 from collections.abc import Callable
@@ -439,6 +440,21 @@ def test_bytearray_copy_is_bounded_by_max_bytes(detect: Callable[..., object]) -
     finally:
         tracemalloc.stop()
     assert peak < len(data) // 2
+
+
+@pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
+@pytest.mark.parametrize("bad", [123, 0, True])
+def test_detect_rejects_an_int(detect: Callable[..., object], bad: int) -> None:
+    """``bytes(123)`` is 123 null bytes, which came back as binary data."""
+    with pytest.raises(TypeError, match="bytes-like object"):
+        detect(bad)
+
+
+@pytest.mark.parametrize("detect", [chardet.detect, chardet.detect_all])
+def test_detect_takes_other_buffers(detect: Callable[..., object]) -> None:
+    data = "Привет, мир.".encode("cp1251")
+    assert detect(array.array("B", data)) == detect(data)
+    assert detect(memoryview(data)) == detect(data)
 
 
 def test_detect_null_in_markup_charset():

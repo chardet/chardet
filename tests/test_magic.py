@@ -62,6 +62,9 @@ def test_empty_zip_archive(comment: bytes) -> None:
         # OpenEXR: magic number, version 2, then the flag bytes
         (b"\x76\x2f\x31\x01\x02\x00\x00\x00" + b"\x00" * 8, "image/x-exr"),
         (b"qoif" + b"\x00" * 8, "image/qoi"),
+        # Binary glTF, versions 1 and 2
+        (b"glTF\x01\x00\x00\x00\x40\x00\x00\x00", "model/gltf-binary"),
+        (b"glTF\x02\x00\x00\x00\x40\x00\x00\x00", "model/gltf-binary"),
         (b"\x00\x00\x01\x00" + b"\x00" * 8, "image/vnd.microsoft.icon"),
         # JPEG XL container (12-byte signature)
         (
@@ -82,7 +85,17 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"\x00\x00\x00\x1cftyp" + b"avif" + b"\x00" * 16, "image/avif"),
         (b"\x00\x00\x00\x1cftyp" + b"heic" + b"\x00" * 16, "image/heic"),
         (b"\x00\x00\x00\x1cftyp" + b"heix" + b"\x00" * 16, "image/heic"),
+        # multiview and scalable HEIC still images
+        (b"\x00\x00\x00\x1cftyp" + b"heim" + b"\x00" * 16, "image/heic"),
+        (b"\x00\x00\x00\x1cftyp" + b"heis" + b"\x00" * 16, "image/heic"),
+        # HEIC image sequences
+        (b"\x00\x00\x00\x1cftyp" + b"hevc" + b"\x00" * 16, "image/heic-sequence"),
+        (b"\x00\x00\x00\x1cftyp" + b"hevx" + b"\x00" * 16, "image/heic-sequence"),
+        (b"\x00\x00\x00\x1cftyp" + b"hevm" + b"\x00" * 16, "image/heic-sequence"),
+        (b"\x00\x00\x00\x1cftyp" + b"hevs" + b"\x00" * 16, "image/heic-sequence"),
         (b"\x00\x00\x00\x1cftyp" + b"mif1" + b"\x00" * 16, "image/heif"),
+        (b"\x00\x00\x00\x1cftyp" + b"mif2" + b"\x00" * 16, "image/heif"),
+        (b"\x00\x00\x00\x1cftyp" + b"msf1" + b"\x00" * 16, "image/heif-sequence"),
         # Canon CR3 raw photo
         (b"\x00\x00\x00\x18ftypcrx \x00\x00\x00\x01crx isom", "image/x-canon-cr3"),
         # Canon Cinema RAW Light video, which has the same brand
@@ -666,6 +679,68 @@ class TestZipSubtypeDetection:
         assert result is not None
         assert result.mime_type == "application/x-wheel+zip"
 
+    @pytest.mark.parametrize("compression", [zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED])
+    def test_wheel_detected_after_zip64_entry(self, compression: int) -> None:
+        """A streamed wheel member can use a ZIP64 header even when it is small."""
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", compression=compression) as archive:
+            info = zipfile.ZipInfo("demo/__init__.py")
+            info.compress_type = compression
+            info.extra = struct.pack("<HH", 0xCAFE, 0)
+            with archive.open(info, "w", force_zip64=True) as source:
+                source.write(b'"""Example package."""\n')
+            archive.writestr("demo-1.0.dist-info/WHEEL", "Wheel-Version: 1.0\n")
+        data = output.getvalue()
+        assert chardet.detect(data)["mime_type"] == "application/x-wheel+zip"
+
+    def test_wheel_detected_after_zip64_local_header(self) -> None:
+        """A ZIP64 local header can follow an unrelated extra field."""
+        payload = _make_zip_local_entry(b"xl/workbook.xml")
+        extra = struct.pack(
+            "<HH2sHHQQ", 0xCAFE, 2, b"ok", 1, 16, len(payload), len(payload)
+        )
+        header = bytearray(_make_zip_local_entry(b"data.bin"))
+        header[4:6] = (45).to_bytes(2, "little")
+        header[18:26] = b"\xff" * 8
+        header[28:30] = len(extra).to_bytes(2, "little")
+        data = bytes(header) + extra + payload
+        data += _make_zip_local_entry(b"demo-1.0.dist-info/WHEEL")
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/x-wheel+zip"
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            b"",
+            struct.pack("<HH", 0xCAFE, 8),
+            struct.pack("<HHQ", 0x0001, 8, 5),
+            struct.pack("<HHQQ", 0x0001, 16, 2**64 - 1, 2**64 - 1),
+        ],
+    )
+    def test_zip64_unavailable_entry_data_does_not_scan_payload(
+        self, extra: bytes
+    ) -> None:
+        """Do not scan payloads with missing sizes or data extending past the window."""
+        header = bytearray(_make_zip_local_entry(b"data.bin"))
+        header[18:26] = b"\xff" * 8
+        header[28:30] = len(extra).to_bytes(2, "little")
+        data = bytes(header) + extra + _make_zip_local_entry(b"xl/workbook.xml")
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
+
+    def test_zip64_payload_is_not_scanned_for_entry_names(self) -> None:
+        output = io.BytesIO()
+        with (
+            zipfile.ZipFile(output, "w") as archive,
+            archive.open("data.bin", "w", force_zip64=True) as source,
+        ):
+            source.write(_make_zip_local_entry(b"xl/workbook.xml"))
+        result = detect_magic(output.getvalue())
+        assert result is not None
+        assert result.mime_type == "application/zip"
+
     def test_nested_dist_info_is_plain_zip(self) -> None:
         """A zipped virtual environment is not a wheel archive."""
         output = io.BytesIO()
@@ -681,6 +756,26 @@ class TestZipSubtypeDetection:
         assert chardet.detect(data)["mime_type"] == "application/zip"
 
     # --- OpenDocument ---
+
+    @pytest.mark.parametrize(
+        "mime",
+        ["application/vnd.oasis.opendocument.text", "application/epub+zip"],
+    )
+    def test_streamed_mimetype(self, mime: str) -> None:
+        """Writing to a pipe puts the size after the stored mimetype entry."""
+
+        class Pipe(io.BytesIO):
+            def seek(self, _offset: int, _whence: int = 0, /) -> int:
+                raise io.UnsupportedOperation
+
+        output = Pipe()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr("mimetype", mime)
+        data = output.getvalue()
+
+        assert chardet.detect(data)["mime_type"] == mime
+        truncated = data[: data.index(b"PK\x07\x08")]
+        assert chardet.detect(truncated)["mime_type"] == "application/zip"
 
     def test_odt_detected(self) -> None:
         data = _make_zip_local_entry(
@@ -713,6 +808,15 @@ class TestZipSubtypeDetection:
         result = detect_magic(data)
         assert result is not None
         assert result.mime_type == "application/vnd.oasis.opendocument.graphics"
+
+    @pytest.mark.parametrize(
+        "kind", ["text", "spreadsheet", "presentation", "graphics"]
+    )
+    def test_opendocument_template(self, kind: str) -> None:
+        """LibreOffice templates store their own MIME type in the ZIP."""
+        mime = f"application/vnd.oasis.opendocument.{kind}-template"
+        data = _make_zip_local_entry(b"mimetype", mime.encode("ascii"))
+        assert chardet.detect(data)["mime_type"] == mime
 
     # --- False positive resistance ---
 

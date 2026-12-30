@@ -77,6 +77,7 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"SQLite format 3\x00", "application/x-sqlite3"),
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
+    (b"glTF", "model/gltf-binary"),
     (b"\x00asm", "application/wasm"),
     # OLE2 compound file: .doc, .xls, .ppt, .msg, .msi
     (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/x-ole-storage"),
@@ -268,9 +269,13 @@ _ZIP_FILENAMES: dict[bytes, str] = {
 _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
     {
         b"application/vnd.oasis.opendocument.text",
+        b"application/vnd.oasis.opendocument.text-template",
         b"application/vnd.oasis.opendocument.spreadsheet",
+        b"application/vnd.oasis.opendocument.spreadsheet-template",
         b"application/vnd.oasis.opendocument.presentation",
+        b"application/vnd.oasis.opendocument.presentation-template",
         b"application/vnd.oasis.opendocument.graphics",
+        b"application/vnd.oasis.opendocument.graphics-template",
     }
 )
 
@@ -281,10 +286,18 @@ _FTYP_OFFSET = 4
 # window cut off inside the box, and is still far below the size that ASCII
 # text in bytes 0-3 would claim.
 _FTYP_MAX_TRUNCATED_BOX_SIZE = 1024
-# Brand → MIME type for image ftyp brands
+# Brand → MIME type for image ftyp brands.  The HEIC and HEIF brands are
+# the ones the IANA media type registrations name: image/heic covers the
+# multiview (heim) and scalable (heis) still-image brands as well as
+# heic/heix, and the sequence brands have their own media types.  mif2 is
+# newer than those registrations; MP4RA lists it as a HEIF brand like mif1.
 _FTYP_AVIF_BRANDS: frozenset[bytes] = frozenset({b"avif", b"avis"})
-_FTYP_HEIC_BRANDS: frozenset[bytes] = frozenset({b"heic", b"heix"})
-_FTYP_HEIF_BRANDS: frozenset[bytes] = frozenset({b"mif1", b"msf1"})
+_FTYP_HEIC_BRANDS: frozenset[bytes] = frozenset({b"heic", b"heix", b"heim", b"heis"})
+_FTYP_HEIC_SEQUENCE_BRANDS: frozenset[bytes] = frozenset(
+    {b"hevc", b"hevx", b"hevm", b"hevs"}
+)
+_FTYP_HEIF_BRANDS: frozenset[bytes] = frozenset({b"mif1", b"mif2"})
+_FTYP_HEIF_SEQUENCE_BRANDS: frozenset[bytes] = frozenset({b"msf1"})
 # Canon puts the "crx " brand on CR3 photos and on Cinema RAW Light video
 # (.crm).  The codec version string, at the same offset in both, differs.
 _FTYP_CR3_BRAND = b"crx "
@@ -303,6 +316,25 @@ _FTYP_QUICKTIME_BRANDS: frozenset[bytes] = frozenset({b"qt  "})
 # major_version (uint16, 45+ for Java 1.1 through modern Java).
 _CAFEBABE = b"\xca\xfe\xba\xbe"
 _CAFEBABE_MAX_FAT_ARCHES = 20  # no real fat binary exceeds this
+
+
+def _zip64_compressed_size(extra: bytes) -> int | None:
+    """Read the ZIP64 compressed size from a local header's extra fields."""
+    offset = 0
+    while offset + 4 <= len(extra):
+        field_id = int.from_bytes(extra[offset : offset + 2], "little")
+        field_size = int.from_bytes(extra[offset + 2 : offset + 4], "little")
+        start = offset + 4
+        end = start + field_size
+        if end > len(extra):
+            return None
+        if field_id == 0x0001:
+            # A local ZIP64 extra field holds both sizes, uncompressed first.
+            if field_size < 16:
+                return None
+            return int.from_bytes(extra[start + 8 : start + 16], "little")
+        offset = end
+    return None
 
 
 def _classify_zip(data: bytes) -> str:
@@ -345,11 +377,18 @@ def _classify_zip(data: bytes) -> str:
         if separator and directory.endswith(b".dist-info"):
             return "application/x-wheel+zip"
         # EPUB and OpenDocument store an uncompressed "mimetype" entry.
+        flags = int.from_bytes(scan[idx + 6 : idx + 8], "little")
         if name == b"mimetype":
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
                 content_len = int.from_bytes(scan[idx + 22 : idx + 26], "little")
+                # A streaming ZIP writer cannot patch the local sizes.
+                # The descriptor signature delimits the stored MIME string.
+                if flags & 0x0008 and not content_len:
+                    descriptor = scan.find(b"PK\x07\x08", content_start)
+                    if descriptor != -1:
+                        content_len = descriptor - content_start
                 if len(scan) >= content_start + content_len:
                     content = scan[content_start : content_start + content_len]
                     # EPUB puts this entry first. Its container.xml may be
@@ -363,11 +402,19 @@ def _classify_zip(data: bytes) -> str:
         # data-descriptor flag (bit 3) is set, compressed_size in the
         # header is 0 — we still skip the extra field and hope the next
         # real header is found by the scan.
-        flags = int.from_bytes(scan[idx + 6 : idx + 8], "little")
         content_size = (
             0 if flags & 0x0008 else int.from_bytes(scan[idx + 18 : idx + 22], "little")
         )
-        offset = name_start + name_len + extra_len + content_size
+        extra_start = name_start + name_len
+        extra_end = extra_start + extra_len
+        if content_size == 0xFFFFFFFF:
+            # ZIP64 puts the actual 64-bit size in the local header's extra
+            # field, even when the entry itself is small (force_zip64).
+            zip64_size = _zip64_compressed_size(scan[extra_start:extra_end])
+            if zip64_size is None or zip64_size > len(scan) - extra_end:
+                break
+            content_size = zip64_size
+        offset = extra_end + content_size
     return "application/zip"
 
 
@@ -467,8 +514,12 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
                 return _make_result("image/avif")
             if brand in _FTYP_HEIC_BRANDS:
                 return _make_result("image/heic")
+            if brand in _FTYP_HEIC_SEQUENCE_BRANDS:
+                return _make_result("image/heic-sequence")
             if brand in _FTYP_HEIF_BRANDS:
                 return _make_result("image/heif")
+            if brand in _FTYP_HEIF_SEQUENCE_BRANDS:
+                return _make_result("image/heif-sequence")
             if brand == _FTYP_CR3_BRAND and not data.startswith(
                 _CRM_CODEC, _CANON_CODEC_OFFSET
             ):
