@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import pickle
+
 import pytest
 
 import chardet
@@ -994,3 +996,37 @@ def test_utf16_surrogate_pair_cut_by_the_sample(encoding: str, emoji: str) -> No
     assert result.encoding == encoding
     assert chardet.detect(data)["encoding"] == encoding
     assert chardet.detect(data[:_SAMPLE_SIZE])["encoding"] == encoding
+
+
+_ZERO_FILLED_HEADERS: dict[str, bytes] = {
+    "pickle 4": pickle.dumps([1, 2, 3], protocol=4),
+    "pickle 5": pickle.dumps([1, 2, 3], protocol=5),
+    # A white image of 40 x 40 pixels, saved with Pillow.
+    "PCX": (
+        b"\x0a\x05\x01\x08\x00\x00\x00\x00\x27\x00\x27\x00\x64\x00\x64\x00"
+        + b"\x00" * 24
+        + b"\xff" * 24
+        + b"\x00\x03\x28\x00\x01\x00\x28\x00\x28\x00"
+        + b"\x00" * 54
+        + b"\xe8\xff" * 120
+    ),
+}
+
+
+@pytest.mark.parametrize("name", _ZERO_FILLED_HEADERS)
+def test_zero_filled_header_is_not_utf16(name: str) -> None:
+    """Two nulls in a row before the end are a binary field, not text."""
+    data = _ZERO_FILLED_HEADERS[name]
+    assert detect_utf1632_patterns(data) is None
+    assert chardet.detect(data)["encoding"] is None
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_utf16_null_separated_strings_ending_in_two_nulls(encoding: str) -> None:
+    """Nulls between strings and at the end, as in a Windows REG_MULTI_SZ."""
+    data = (
+        "ひらがなとカタカナの文章です。" * 3 + "\0" + "次の文章です。" * 3 + "\0\0"
+    ).encode(encoding)
+    result = detect_utf1632_patterns(data)
+    assert result is not None
+    assert result.encoding == encoding

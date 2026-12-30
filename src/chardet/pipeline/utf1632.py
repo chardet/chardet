@@ -369,6 +369,10 @@ def _looks_like_text(text: str) -> bool:
     """Quick check: is decoded text mostly printable characters."""
     if not text:
         return False
+    # Text can use nulls as separators and end in several, but two in a row
+    # before the end are a zero-filled field, as in the header of a pickle.
+    if "\0\0" in text.rstrip("\0"):
+        return False
     sample = text[:500]
     printable = sum(1 for c in sample if c.isprintable() or c in "\n\r\t")
     return printable / len(sample) > _MIN_PRINTABLE_FRACTION
