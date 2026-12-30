@@ -268,9 +268,13 @@ _ZIP_FILENAMES: dict[bytes, str] = {
 _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
     {
         b"application/vnd.oasis.opendocument.text",
+        b"application/vnd.oasis.opendocument.text-template",
         b"application/vnd.oasis.opendocument.spreadsheet",
+        b"application/vnd.oasis.opendocument.spreadsheet-template",
         b"application/vnd.oasis.opendocument.presentation",
+        b"application/vnd.oasis.opendocument.presentation-template",
         b"application/vnd.oasis.opendocument.graphics",
+        b"application/vnd.oasis.opendocument.graphics-template",
     }
 )
 

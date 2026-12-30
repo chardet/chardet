@@ -204,6 +204,10 @@ _ZIP_SUBTYPES: list[tuple[str, str]] = [
     ("application/vnd.oasis.opendocument.spreadsheet", "ZIP mimetype entry"),
     ("application/vnd.oasis.opendocument.presentation", "ZIP mimetype entry"),
     ("application/vnd.oasis.opendocument.graphics", "ZIP mimetype entry"),
+    ("application/vnd.oasis.opendocument.text-template", "ZIP mimetype entry"),
+    ("application/vnd.oasis.opendocument.spreadsheet-template", "ZIP mimetype entry"),
+    ("application/vnd.oasis.opendocument.presentation-template", "ZIP mimetype entry"),
+    ("application/vnd.oasis.opendocument.graphics-template", "ZIP mimetype entry"),
 ]
 
 # Text MIME types (set by pipeline stages, not magic.py)

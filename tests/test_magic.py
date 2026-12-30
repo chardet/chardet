@@ -724,6 +724,15 @@ class TestZipSubtypeDetection:
         assert result is not None
         assert result.mime_type == "application/vnd.oasis.opendocument.graphics"
 
+    @pytest.mark.parametrize(
+        "kind", ["text", "spreadsheet", "presentation", "graphics"]
+    )
+    def test_opendocument_template(self, kind: str) -> None:
+        """LibreOffice templates store their own MIME type in the ZIP."""
+        mime = f"application/vnd.oasis.opendocument.{kind}-template"
+        data = _make_zip_local_entry(b"mimetype", mime.encode("ascii"))
+        assert chardet.detect(data)["mime_type"] == mime
+
     # --- False positive resistance ---
 
     @pytest.mark.parametrize(
