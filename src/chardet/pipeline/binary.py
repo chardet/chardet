@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from chardet._utils import DEFAULT_MAX_BYTES, count_deleted
 from chardet.pipeline.ascii import ansi_sequence_spans
 
@@ -13,6 +15,10 @@ _BINARY_THRESHOLD = 0.01
 # everything else.  len(data) - len(translated) gives the count in one
 # C-level pass.
 _BINARY_DELETE = bytes(range(0x09)) + bytes(range(0x0E, 0x20))
+
+# Backspaces that go back over text, as in ``ascii.py``, but next to high
+# bytes as well: preformatted man pages also exist in legacy encodings.
+_BACKSPACES = re.compile(rb"(?<=[^\x00-\x1f\x7f])\x08+(?=[^\x00-\x08\x0e-\x1f\x7f]|\Z)")
 
 # Minimum fraction of high bytes (>= 0x80) among the *non-space* bytes for
 # data to plausibly be EBCDIC text.  EBCDIC encodes all lowercase letters
@@ -69,6 +75,14 @@ def is_binary(data: bytes, max_bytes: int = DEFAULT_MAX_BYTES) -> bool:
             )
             if binary_count / len(data) <= _BINARY_THRESHOLD:
                 return False
+
+    # Above the threshold — but overstruck text (``N\bN`` for a bold N) has
+    # a backspace per bold letter.  Backspaces between text characters do
+    # not count; any other control byte still does.
+    if 0x08 in data:
+        binary_count -= sum(map(len, _BACKSPACES.findall(data)))
+        if binary_count / len(data) <= _BINARY_THRESHOLD:
+            return False
 
     # Above the threshold — but EBCDIC text uses 0x05 (HT) and 0x15 (NL) as
     # whitespace, which are binary indicators in ASCII-compatible data.  If
