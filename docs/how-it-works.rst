@@ -15,9 +15,10 @@ order:
    data. If found, returns ``UTF-8-SIG``, ``UTF-16``, ``UTF-32``, or
    ``utf-7`` with confidence 1.0, but only when the rest of the examined
    window decodes under that encoding; a mark on bytes that do not
-   decode is passed over. The UTF-7 signature (``+/v8-``) is ASCII
-   bytes, so it yields to a file signature or a charset declaration like
-   the answers in step 3.
+   decode is passed over. A charset declaration behind a UTF-8, UTF-16, or
+   UTF-32 mark doesn't change the encoding, but it does set the MIME type.
+   The UTF-7 signature (``+/v8-``) is ASCII bytes, so it yields to a file
+   signature or a charset declaration like the answers in step 3.
 
 2. **UTF-16/32 Patterns** — Detects BOM-less UTF-16 and UTF-32 by
    analyzing null-byte patterns. Interleaved null bytes strongly indicate
