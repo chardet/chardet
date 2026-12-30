@@ -73,6 +73,11 @@ Unreleased
   nothing to filter should leave the option out.
   (`daTuzzo <https://github.com/daTuzzo>`_,
   `#513 <https://github.com/chardet/chardet/pull/513>`_)
+- ``chardetect`` now escapes control characters in file names, so a newline
+  or ESC in a name can't fake a line of output.
+  (`Antoni Arliando <https://github.com/Antoniarliando1>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#519 <https://github.com/chardet/chardet/pull/519>`_)
 - Passing one name instead of a list, as in
   ``include_encodings="utf-8"``, now raises a ``ValueError`` that says so
   and shows the list to pass.  The old error complained about an unknown
@@ -80,12 +85,21 @@ Unreleased
   (`RayT <https://github.com/Jelly-RayTian>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#491 <https://github.com/chardet/chardet/pull/491>`_)
+- ``detect()`` and ``detect_all()`` now raise ``TypeError`` for an int.
+  ``detect(123)`` used to make up 123 null bytes and call them binary.
+  (`baimo <https://github.com/baimocn>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#520 <https://github.com/chardet/chardet/pull/520>`_)
 - ``no_match_encoding="shift_jis"`` now comes back as ``SHIFT_JIS`` when
   nothing fits, instead of ``shift_jis_2004``.  The same goes for
   ``euc-jp``, ``big5``, and ``iso-2022-jp``.
   (`daTuzzo <https://github.com/daTuzzo>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#514 <https://github.com/chardet/chardet/pull/514>`_)
+- With ``prefer_superset=True``, EUC-KR text keeps its name when CP949
+  would split a syllable such as 똠.
+  (`waya <https://github.com/wycoding>`_,
+  `#525 <https://github.com/chardet/chardet/pull/525>`_)
 - ASCII text with form feeds or vertical tabs is ``ascii`` again.  A plain
   text RFC, with a form feed at each page break, came back as
   ``Windows-1252`` at very low confidence.
@@ -127,6 +141,10 @@ Unreleased
   have their own MIME types instead of ``application/zip``.
   (`过冰客 <https://github.com/guobingke>`_,
   `#518 <https://github.com/chardet/chardet/pull/518>`_)
+- OpenDocument and EPUB files written to a pipe no longer come back as
+  ``application/zip``.
+  (`404rez <https://github.com/404rez>`_,
+  `#521 <https://github.com/chardet/chardet/pull/521>`_)
 - RF64 recordings, the kind of WAV file used past 4 GB, are now
   ``audio/wav`` instead of ``application/octet-stream``.
   (`waya <https://github.com/wycoding>`_,
@@ -139,10 +157,17 @@ Unreleased
   ``image/x-exr`` instead of ``application/octet-stream``.
   (`baimo <https://github.com/baimocn>`_,
   `#511 <https://github.com/chardet/chardet/pull/511>`_)
+- Binary glTF models (``.glb``) are now ``model/gltf-binary``.
+  (`jinshanshan1237 <https://github.com/jinshanshan1237>`_,
+  `#522 <https://github.com/chardet/chardet/pull/522>`_)
 - A ZIP with Python packages in a subfolder, like an AWS Lambda layer, no
   longer comes back as a wheel.
   (`Sangram More <https://github.com/metraflaxtech-png>`_,
   `#509 <https://github.com/chardet/chardet/pull/509>`_)
+- Wheels and Office files with ZIP64 headers no longer come back as
+  ``application/zip``.
+  (`Sangram More <https://github.com/metraflaxtech-png>`_,
+  `#523 <https://github.com/chardet/chardet/pull/523>`_)
 - The first few bytes of an MP4, MOV, HEIC, or AVIF file are now enough
   to recognize it.  When the input ended inside the ``ftyp`` box, it could
   come back as UTF-16 text.
@@ -154,6 +179,12 @@ Unreleased
   (`Samina <https://github.com/Samin061>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#453 <https://github.com/chardet/chardet/pull/453>`_)
+- Python files with CR-only line endings now follow the same rule as other
+  files: a coding line counts only on line 1 or 2.  One after a blank first
+  line used to be missed.
+  (`tathankochi <https://github.com/tathankochi>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#524 <https://github.com/chardet/chardet/pull/524>`_)
 - The test that checks UTF-7 decoding stays linear has much more room for
   timing noise.  It could fail on a correct build.
   (`c990china <https://github.com/c990china>`_;
