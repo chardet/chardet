@@ -45,6 +45,23 @@ def _warn_deprecated_chunk_size(chunk_size: int, stacklevel: int = 3) -> None:
         )
 
 
+def _validate_encoding_era(encoding_era: EncodingEra) -> EncodingEra:
+    """Return the known eras in *encoding_era*, or raise ValueError if none.
+
+    An era that selects nothing, such as ``EncodingEra(0)``, leaves no
+    candidates, so every input came back as ``None``.  A plain ``int`` works
+    as a mask.  Bits outside :attr:`EncodingEra.ALL` are dropped, not
+    rejected: on Python 3.10, ``~EncodingEra.DOS`` is a negative number that
+    has all of them set.
+    """
+    if isinstance(encoding_era, int):
+        known = int(encoding_era) & int(EncodingEra.ALL)
+        if known:
+            return EncodingEra(known)
+    msg = f"encoding_era must select at least one EncodingEra, not {encoding_era!r}"
+    raise ValueError(msg)
+
+
 def _validate_max_bytes(max_bytes: int) -> None:
     """Raise ValueError if *max_bytes* is not a positive integer."""
     if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 1:
@@ -116,8 +133,8 @@ class DetectionRequest:
             :func:`warnings.warn` counts it from the caller of this method:
             ``2`` is that caller, ``3`` the caller's caller (what a public
             function passes so the warning names the user's line).
-        :raises ValueError: If *max_bytes* is not a positive integer or an
-            encoding name is unknown.
+        :raises ValueError: If *max_bytes* is not a positive integer, an
+            encoding name is unknown, or *encoding_era* selects no known era.
         """
         # Each helper adds its own frame, hence the +1.
         _warn_deprecated_chunk_size(chunk_size, stacklevel=stacklevel + 1)
@@ -128,7 +145,7 @@ class DetectionRequest:
             stacklevel=stacklevel + 1,
         )
         return cls(
-            encoding_era=encoding_era,
+            encoding_era=_validate_encoding_era(encoding_era),
             max_bytes=max_bytes,
             prefer_superset=prefer_superset,
             compat_names=compat_names,

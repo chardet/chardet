@@ -559,6 +559,78 @@ def _has_theora_stream(data: bytes) -> bool:
     return False
 
 
+# An MP3 file need not carry an ID3 tag: many start straight at the first
+# MPEG audio frame.  A frame header is 11 sync bits, then the version,
+# layer, bitrate, sample rate, and padding that fix the frame's length.
+# Layer III is MP3.  Bitrates are in kbit/s, by bitrate index minus one;
+# MPEG-2 and 2.5 share the lower table and halve the length coefficient.
+_MP3_BITRATES_MPEG1 = (32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
+_MP3_BITRATES_MPEG2 = (8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
+_MP3_SAMPLE_RATES: dict[int, tuple[int, int, int]] = {
+    0: (11025, 12000, 8000),  # MPEG-2.5
+    2: (22050, 24000, 16000),  # MPEG-2
+    3: (44100, 48000, 32000),  # MPEG-1
+}
+
+
+def _mp3_frame(data: bytes, offset: int) -> tuple[int, int, int] | None:
+    """Read an MP3 frame header at *offset*.
+
+    :returns: ``(frame_length, version, sample_rate_index)``, or ``None``
+        when the four bytes there are not a Layer III header with a known
+        bitrate.  Free-format streams (bitrate index 0) have no length
+        the header can give, so they are left unrecognized.
+    """
+    if len(data) < offset + 4:
+        return None
+    first, second, third, fourth = data[offset : offset + 4]
+    version = (second >> 3) & 0x03
+    layer = (second >> 1) & 0x03
+    bitrate_index = third >> 4
+    sample_rate_index = (third >> 2) & 0x03
+    if (
+        first != 0xFF
+        or second & 0xE0 != 0xE0
+        or version == 1  # reserved
+        or layer != 1  # Layer III only; Layer I/II are .mp1/.mp2
+        or bitrate_index in (0, 15)  # free format / forbidden
+        or sample_rate_index == 3  # reserved
+        or fourth & 0x03 == 2  # reserved emphasis
+    ):
+        return None
+    bitrates = _MP3_BITRATES_MPEG1 if version == 3 else _MP3_BITRATES_MPEG2
+    bitrate = bitrates[bitrate_index - 1] * 1000
+    sample_rate = _MP3_SAMPLE_RATES[version][sample_rate_index]
+    coefficient = 144 if version == 3 else 72
+    length = coefficient * bitrate // sample_rate + ((third >> 1) & 0x01)
+    return length, version, sample_rate_index
+
+
+def _is_mp3(data: bytes, non_text_ascii: bytes) -> bool:
+    """Return whether *data* starts with MP3 frames.
+
+    Text can look like a frame header: the Russian for "is" starts with
+    ``ff e2 eb ff`` in Windows-1251.  A frame has control bytes near its
+    start and text does not.
+
+    One header is only four bytes, and other binary data can hold those
+    by chance, so when the window reaches past the first frame, a second
+    header of the same version and sample rate must start exactly where
+    the first frame ends.  A window cut off inside the first frame, or
+    just after it, has nothing more to check and is taken on the header.
+    """
+    first = _mp3_frame(data, 0)
+    if first is None or not _has_binary_header(data, non_text_ascii):
+        return False
+    length, version, sample_rate_index = first
+    if len(data) < length + 4:
+        return True
+    second = _mp3_frame(data, length)
+    return (
+        second is not None and second[1] == version and second[2] == sample_rate_index
+    )
+
+
 def _make_result(mime: str) -> DetectionResult:
     return DetectionResult(encoding=None, confidence=1.0, language=None, mime_type=mime)
 
@@ -727,6 +799,10 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
             ):
                 return None
             return _make_result(mime)
+
+    # MP3 frames, for a file with no ID3 tag to match above
+    if data[0] == 0xFF and _is_mp3(data, non_text_ascii):
+        return _make_result("audio/mpeg")
 
     # TAR archive — "ustar" at offset 257
     if len(data) >= _TAR_OFFSET + 6:
