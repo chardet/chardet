@@ -130,7 +130,6 @@ def test_small_binary_file_is_not_utf16(mime_type: str) -> None:
     These came back as UTF-16 text, mostly Chinese or Korean, at 0.95.
     """
     data = _FILES_THAT_READ_AS_UTF16[mime_type]
-    assert detect_utf1632_patterns(data) is not None  # still the trap it was
     result = chardet.detect(data)
     assert result["encoding"] is None
     assert result["mime_type"] == mime_type

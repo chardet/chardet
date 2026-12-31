@@ -179,6 +179,14 @@ def test_empty_zip_archive(comment: bytes) -> None:
         # Documents / Data
         (b"%PDF-" + b"\x00" * 8, "application/pdf"),
         (b"SQLite format 3\x00" + b"\x00" * 8, "application/x-sqlite3"),
+        (
+            b"\x00\x01\x00\x00Standard Jet DB\x00\x01\x00\x00\x00" + b"\x00" * 8,
+            "application/x-msaccess",
+        ),
+        (
+            b"\x00\x01\x00\x00Standard ACE DB\x00\x01\x00\x00\x02" + b"\x00" * 8,
+            "application/x-msaccess",
+        ),
         (b"ARROW1" + b"\x00" * 8, "application/vnd.apache.arrow.file"),
         (b"PAR1" + b"\x00" * 8, "application/vnd.apache.parquet"),
         (b"\x00asm" + b"\x00" * 8, "application/wasm"),
@@ -194,6 +202,11 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"\x89HDF\r\n\x1a\n" + b"\x00" * 8, "application/vnd.hdfgroup.hdf5"),
         (b"\x93NUMPY\x01\x00v\x00{'descr': '<f8'", "application/x-numpy-data"),
         (b"GGUF" + struct.pack("<I2Q", 3, 1, 2), "application/x-gguf"),
+        # Blender: signature, pointer size, byte order, version, first block
+        (b"BLENDER-v402REND" + b"\x00" * 32, "application/x-blender"),
+        (b"BLENDER_V280GLOB" + b"\x00" * 32, "application/x-blender"),
+        # Blender 5.0+: 17-byte header, format version, four-digit version
+        (b"BLENDER17-01v0500REND" + b"\x00" * 32, "application/x-blender"),
         # pcap: signature, then version 2.4, in both byte orders and with
         # microsecond and nanosecond timestamps
         (struct.pack("<I2H", 0xA1B2C3D4, 2, 4), "application/vnd.tcpdump.pcap"),
@@ -227,6 +240,14 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.confidence == 1.0
     assert result.language is None
     assert result.mime_type == expected_mime
+
+
+@pytest.mark.parametrize("engine", [b"Standard Jet DB", b"Standard ACE DB"])
+def test_detect_access_database_is_not_a_font(engine: bytes) -> None:
+    data = b"\x00\x01\x00\x00" + engine + b"\x00\x01\x00\x00\x00" + bytes(512)
+    result = chardet.detect(data)
+    assert result["mime_type"] == "application/x-msaccess"
+    assert result["encoding"] is None
 
 
 def test_detect_magic_matroska_doctype() -> None:
@@ -501,6 +522,29 @@ def test_detect_matlab_file_that_reads_as_utf16() -> None:
     assert result["mime_type"] == "application/x-matlab-data"
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"BLENDER is a 3D creation suite.\n",
+        b"BLENDER-v402 release notes\n",
+        b"BLENDER-x402REND" + b"\x00" * 32,
+        b"BLENDER-v40xREND" + b"\x00" * 32,
+        b"BLENDER-v402",
+        b"BLENDER17-01v0500 release notes\n",
+        b"BLENDER17-01v050xREND" + b"\x00" * 32,
+        b"BLENDER17-01v0500",
+    ],
+)
+def test_detect_magic_blender_text_false_positive(data: bytes) -> None:
+    """Text that starts with "BLENDER" is not a Blender file.
+
+    A .blend header is the signature, a pointer-size byte, a byte-order
+    byte, a three-digit version, and then the first data block; anything
+    shorter or looser is just the start of a sentence about Blender.
+    """
+    assert detect_magic(data) is None
+
+
 def test_detect_magic_dicom_needs_file_meta_element() -> None:
     """A bare "DICM" at offset 128 is not a DICOM file.
 
@@ -707,6 +751,63 @@ class TestZipSubtypeDetection:
 
     def test_apk_detected(self) -> None:
         data = _make_zip_local_entry(b"AndroidManifest.xml", b"\x00" * 20)
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/vnd.android.package-archive"
+
+    def test_signed_apk_is_not_a_jar(self) -> None:
+        """A signed APK also holds META-INF/MANIFEST.MF; it stays an APK."""
+        data = (
+            _make_zip_local_entry(b"AndroidManifest.xml", b"\x00" * 20)
+            + _make_zip_local_entry(b"classes.dex", b"dex\n035\x00" + b"\x00" * 20)
+            + _make_zip_local_entry(
+                b"META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\r\n"
+            )
+        )
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/vnd.android.package-archive"
+
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            # The layout the Android Gradle plugin writes: the manifest
+            # first, then the library markers.
+            [b"AndroidManifest.xml", b"R.txt", b"classes.jar"],
+            [b"R.txt", b"AndroidManifest.xml", b"classes.jar"],
+            [b"classes.jar", b"AndroidManifest.xml"],
+            # R.txt alone in the window: a library archive whose
+            # classes.jar starts past the scan limit looks like this.
+            [b"AndroidManifest.xml", b"R.txt"],
+            [
+                b"AndroidManifest.xml",
+                b"META-INF/com/android/build/gradle/aar-metadata.properties",
+            ],
+        ],
+    )
+    def test_aar_is_not_an_apk(self, entries: list[bytes]) -> None:
+        """An Android library archive (.aar) is not an installable APK.
+
+        It holds the same root AndroidManifest.xml, so the manifest alone
+        cannot name the package type; classes.jar and the AAR metadata
+        entry only occur in the library layout.
+        """
+        data = b"".join(_make_zip_local_entry(name, b"\x00" * 20) for name in entries)
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
+
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            [b"AndroidManifest.xml", b"R.txt", b"classes.dex"],
+            [b"R.txt", b"AndroidManifest.xml", b"resources.arsc"],
+            [b"AndroidManifest.xml", b"R.txt", b"classes2.dex"],
+        ],
+    )
+    def test_apk_with_root_r_txt_stays_an_apk(self, entries: list[bytes]) -> None:
+        """An APK can carry a root R.txt; its dex/resources decide."""
+        data = b"".join(_make_zip_local_entry(name, b"\x00" * 20) for name in entries)
         result = detect_magic(data)
         assert result is not None
         assert result.mime_type == "application/vnd.android.package-archive"
@@ -922,6 +1023,31 @@ class TestZipSubtypeDetection:
     def test_opendocument_template(self, kind: str) -> None:
         """LibreOffice templates store their own MIME type in the ZIP."""
         mime = f"application/vnd.oasis.opendocument.{kind}-template"
+        data = _make_zip_local_entry(b"mimetype", mime.encode("ascii"))
+        assert chardet.detect(data)["mime_type"] == mime
+
+    @pytest.mark.parametrize("kind", ["chart", "image", "text-master"])
+    def test_opendocument_odfpy(self, kind: str) -> None:
+        """Files written by odfpy store their MIME type in the first entry."""
+        mime = f"application/vnd.oasis.opendocument.{kind}"
+        data = _make_zip_local_entry(b"mimetype", mime.encode("ascii"))
+        assert chardet.detect(data)["mime_type"] == mime
+
+    @pytest.mark.parametrize(
+        "kind",
+        [
+            "base",
+            "chart-template",
+            "formula",
+            "formula-template",
+            "image-template",
+            "text-master-template",
+            "text-web",
+        ],
+    )
+    def test_opendocument_other_registered_types(self, kind: str) -> None:
+        """The rest of the OpenDocument types that IANA lists."""
+        mime = f"application/vnd.oasis.opendocument.{kind}"
         data = _make_zip_local_entry(b"mimetype", mime.encode("ascii"))
         assert chardet.detect(data)["mime_type"] == mime
 
