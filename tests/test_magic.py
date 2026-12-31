@@ -157,6 +157,24 @@ def test_empty_zip_archive(comment: bytes) -> None:
             b"\x00" * 128 + b"DICM\x02\x00\x01\x00OB\x00\x00\x02\x00\x00\x00\x00\x01",
             "application/dicom",
         ),
+        # MATLAB: 116 bytes of text, 8 bytes for a subsystem, then the version
+        # and the byte order, for level 5 and 7.3
+        (
+            b"MATLAB 5.0 MAT-file, Platform: GLNX86".ljust(124) + b"\x00\x01IM",
+            "application/x-matlab-data",
+        ),
+        (
+            b"MATLAB 5.0 MAT-file, Platform: SOL2".ljust(124) + b"\x01\x00MI",
+            "application/x-matlab-data",
+        ),
+        (
+            b"MATLAB 7.3 MAT-file, Platform: GLNXA64".ljust(124) + b"\x00\x02IM",
+            "application/x-matlab-data",
+        ),
+        (
+            b"MATLAB 7.3 MAT-file, Platform: SOL2".ljust(124) + b"\x02\x00MI",
+            "application/x-matlab-data",
+        ),
         (b"\x00" * 257 + b"ustar " + b"\x00" * 8, "application/x-tar"),
         # Documents / Data
         (b"%PDF-" + b"\x00" * 8, "application/pdf"),
@@ -476,6 +494,32 @@ def test_detect_magic_bmp_text_false_positive(data: bytes) -> None:
     is just the start of a word.
     """
     assert detect_magic(data) is None
+
+
+def test_detect_magic_matlab_needs_version() -> None:
+    """Text about MATLAB is text, also when it is longer than the header."""
+    assert detect_magic(b"MATLAB 5.0 MAT-file, Platform: GLNX86") is None
+    assert detect_magic(b"MATLAB is a programming language.\n" * 8) is None
+
+
+def test_detect_matlab_file_that_reads_as_utf16() -> None:
+    """The nulls after the header text used to pass for UTF-16.
+
+    This is what ``scipy.io.savemat(file, {"x": [[1, 2, 3]]})`` writes.
+    """
+    header = (
+        b"MATLAB 5.0 MAT-file Platform: posix, Created on: Wed Dec 30 20:57:53 2026"
+    )
+    matrix = struct.pack(
+        "<11I4s2I3q",
+        *(14, 72, 6, 8, 14, 0, 5, 8, 1, 3, 0x10001),  # type, flags and shape
+        b"x",
+        *(12, 24),  # three int64 values follow
+        *(1, 2, 3),
+    )
+    result = chardet.detect(header.ljust(116) + b"\x00" * 8 + b"\x00\x01IM" + matrix)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/x-matlab-data"
 
 
 @pytest.mark.parametrize(

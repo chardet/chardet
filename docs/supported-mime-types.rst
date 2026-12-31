@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **111 MIME types** across binary and text
+chardet identifies **112 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -112,6 +112,8 @@ identified them, or default to ``text/plain``.
      - Magic (04 22 4d 18)
    * - ``application/x-mach-binary``
      - Magic (fe ed fa ce/cf)
+   * - ``application/x-matlab-data``
+     - MATLAB header text and version at offset 124
    * - ``application/x-msaccess``
      - Magic (00 01 00 00, Standard Jet DB or Standard ACE DB)
    * - ``application/x-nib``
