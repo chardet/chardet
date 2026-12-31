@@ -45,6 +45,33 @@ def _warn_deprecated_chunk_size(chunk_size: int, stacklevel: int = 3) -> None:
         )
 
 
+def _validate_encoding_era(encoding_era: EncodingEra) -> EncodingEra:
+    """Return *encoding_era* as an :class:`EncodingEra`, or raise ValueError.
+
+    A plain ``int`` naming known eras is accepted (``EncodingEra`` is an
+    ``IntFlag``, so callers may hold the mask as a number) and normalized.
+    Anything else -- a bool, a non-integer, zero, or bits outside
+    :attr:`EncodingEra.ALL` -- selects no candidate era at all.  Left
+    unchecked, zero silently returned ``encoding=None`` at confidence 0.0,
+    bypassing even the ``no_match_encoding`` sentinel, unknown bits were
+    quietly ignored, and a string surfaced as a ``TypeError`` about ``&``
+    deep inside candidate filtering, naming neither the value nor the
+    option.
+    """
+    if (
+        isinstance(encoding_era, bool)
+        or not isinstance(encoding_era, int)
+        or encoding_era == 0
+        or int(encoding_era) & ~int(EncodingEra.ALL)
+    ):
+        msg = (
+            "encoding_era must be a non-empty combination of EncodingEra "
+            f"members, not {encoding_era!r}"
+        )
+        raise ValueError(msg)
+    return EncodingEra(encoding_era)
+
+
 def _validate_max_bytes(max_bytes: int) -> None:
     """Raise ValueError if *max_bytes* is not a positive integer."""
     if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 1:
@@ -116,8 +143,8 @@ class DetectionRequest:
             :func:`warnings.warn` counts it from the caller of this method:
             ``2`` is that caller, ``3`` the caller's caller (what a public
             function passes so the warning names the user's line).
-        :raises ValueError: If *max_bytes* is not a positive integer or an
-            encoding name is unknown.
+        :raises ValueError: If *max_bytes* is not a positive integer, an
+            encoding name is unknown, or *encoding_era* selects no known era.
         """
         # Each helper adds its own frame, hence the +1.
         _warn_deprecated_chunk_size(chunk_size, stacklevel=stacklevel + 1)
@@ -128,7 +155,7 @@ class DetectionRequest:
             stacklevel=stacklevel + 1,
         )
         return cls(
-            encoding_era=encoding_era,
+            encoding_era=_validate_encoding_era(encoding_era),
             max_bytes=max_bytes,
             prefer_superset=prefer_superset,
             compat_names=compat_names,

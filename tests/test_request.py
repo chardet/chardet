@@ -75,6 +75,29 @@ def test_resolve_rejects_bad_max_bytes(max_bytes: float):
 
 
 @pytest.mark.parametrize(
+    "encoding_era",
+    [0, EncodingEra(0), 64, EncodingEra(999), True, 1.5, "modern", None],
+)
+def test_resolve_rejects_bad_encoding_era(encoding_era: object):
+    """An era selecting no known era is a caller error, not a silent no-match.
+
+    ``EncodingEra(0)`` used to flow into the pipeline, match no candidates,
+    and return ``encoding=None`` at confidence 0.0 -- bypassing even the
+    ``no_match_encoding`` sentinel -- while a string era surfaced as a
+    ``TypeError`` about ``&`` deep inside candidate filtering.
+    """
+    with pytest.raises(ValueError, match="encoding_era"):
+        DetectionRequest.resolve(encoding_era=encoding_era)  # ty: ignore[invalid-argument-type]
+
+
+def test_resolve_normalizes_a_plain_int_encoding_era():
+    request = DetectionRequest.resolve(
+        encoding_era=int(EncodingEra.MODERN_WEB | EncodingEra.DOS)  # ty: ignore[invalid-argument-type]
+    )
+    assert request.encoding_era is EncodingEra.MODERN_WEB | EncodingEra.DOS
+
+
+@pytest.mark.parametrize(
     "kwargs",
     [
         {"include_encodings": ["not-a-codec"]},
