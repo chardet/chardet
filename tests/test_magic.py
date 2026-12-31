@@ -176,6 +176,11 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"\x89HDF\r\n\x1a\n" + b"\x00" * 8, "application/vnd.hdfgroup.hdf5"),
         (b"\x93NUMPY\x01\x00v\x00{'descr': '<f8'", "application/x-numpy-data"),
         (b"GGUF" + struct.pack("<I2Q", 3, 1, 2), "application/x-gguf"),
+        # Blender: signature, pointer size, byte order, version, first block
+        (b"BLENDER-v402REND" + b"\x00" * 32, "application/x-blender"),
+        (b"BLENDER_V280GLOB" + b"\x00" * 32, "application/x-blender"),
+        # Blender 5.0+: 17-byte header, format version, four-digit version
+        (b"BLENDER17-01v0500REND" + b"\x00" * 32, "application/x-blender"),
         # pcap: signature, then version 2.4, in both byte orders and with
         # microsecond and nanosecond timestamps
         (struct.pack("<I2H", 0xA1B2C3D4, 2, 4), "application/vnd.tcpdump.pcap"),
@@ -453,6 +458,29 @@ def test_detect_magic_bmp_text_false_positive(data: bytes) -> None:
 
     Without a known DIB header size at offset 14, the two-letter signature
     is just the start of a word.
+    """
+    assert detect_magic(data) is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"BLENDER is a 3D creation suite.\n",
+        b"BLENDER-v402 release notes\n",
+        b"BLENDER-x402REND" + b"\x00" * 32,
+        b"BLENDER-v40xREND" + b"\x00" * 32,
+        b"BLENDER-v402",
+        b"BLENDER17-01v0500 release notes\n",
+        b"BLENDER17-01v050xREND" + b"\x00" * 32,
+        b"BLENDER17-01v0500",
+    ],
+)
+def test_detect_magic_blender_text_false_positive(data: bytes) -> None:
+    """Text that starts with "BLENDER" is not a Blender file.
+
+    A .blend header is the signature, a pointer-size byte, a byte-order
+    byte, a three-digit version, and then the first data block; anything
+    shorter or looser is just the start of a sentence about Blender.
     """
     assert detect_magic(data) is None
 
