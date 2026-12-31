@@ -167,6 +167,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     (b"bplist00", "Magic (bplist00)", "Documents & Data"),
     (b"\xde\x12\x04\x95" + b"\x00" * 8, "Magic (de 12 04 95)", "Documents & Data"),
+    (
+        bytes.fromhex("3cb86418caef9c95cd211cbf60a1bddd"),
+        "Magic (3c b8 64 18 ca ef 9c 95)",
+        "Documents & Data",
+    ),
     (b"NIBArchive\x01\x00\x00\x00", "Magic (NIBArchive)", "Documents & Data"),
     (b"\x89HDF\r\n\x1a\n", "Magic (89 48 44 46)", "Documents & Data"),
     (b"\x93NUMPY", "Magic (93 4e 55 4d 50 59)", "Documents & Data"),

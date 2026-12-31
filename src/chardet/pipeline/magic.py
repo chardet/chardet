@@ -94,6 +94,11 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # Compiled gettext catalog (.mo), little-endian and big-endian
     (b"\xde\x12\x04\x95", "application/x-gettext-translation"),
     (b"\x95\x04\x12\xde", "application/x-gettext-translation"),
+    # Compiled Qt translation (.qm)
+    (
+        b"\x3c\xb8\x64\x18\xca\xef\x9c\x95\xcd\x21\x1c\xbf\x60\xa1\xbd\xdd",
+        "application/x-qt-translation",
+    ),
     # Compiled Interface Builder file: the letters also start ordinary text,
     # so the version number after them, always 1, has to match too
     (b"NIBArchive\x01\x00\x00\x00", "application/x-nib"),
