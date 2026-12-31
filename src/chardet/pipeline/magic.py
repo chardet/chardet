@@ -76,9 +76,17 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # Documents / Data
     (b"%PDF-", "application/pdf"),
     (b"SQLite format 3\x00", "application/x-sqlite3"),
+    # Microsoft Access databases (.mdb on Jet, .accdb on ACE) open with
+    # the TrueType sfnt version, 00 01 00 00, so the engine string at
+    # offset 4 has to be part of the signature -- and these entries have
+    # to precede the font entry below, or a database reads as a font.
+    (b"\x00\x01\x00\x00Standard Jet DB", "application/x-msaccess"),
+    (b"\x00\x01\x00\x00Standard ACE DB", "application/x-msaccess"),
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
     (b"glTF", "model/gltf-binary"),
+    # Compiled time zone data, as in /usr/share/zoneinfo (RFC 9636)
+    (b"TZif", "application/tzif"),
     (b"\x00asm", "application/wasm"),
     # OLE2 compound file: .doc, .xls, .ppt, .msg, .msi
     (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/x-ole-storage"),
@@ -86,6 +94,11 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # Compiled gettext catalog (.mo), little-endian and big-endian
     (b"\xde\x12\x04\x95", "application/x-gettext-translation"),
     (b"\x95\x04\x12\xde", "application/x-gettext-translation"),
+    # Compiled Qt translation (.qm)
+    (
+        b"\x3c\xb8\x64\x18\xca\xef\x9c\x95\xcd\x21\x1c\xbf\x60\xa1\xbd\xdd",
+        "application/x-qt-translation",
+    ),
     # Compiled Interface Builder file: the letters also start ordinary text,
     # so the version number after them, always 1, has to match too
     (b"NIBArchive\x01\x00\x00\x00", "application/x-nib"),
@@ -200,12 +213,30 @@ _PCAPNG_BYTE_ORDERS: tuple[bytes, ...] = (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4
 _DICOM_OFFSET = 128
 _DICOM_SIGNATURE = b"DICM\x02\x00"
 
+# MATLAB MAT-files, level 5 and 7.3, open with 124 bytes of text ("MATLAB 5.0
+# MAT-file, Platform: ...").  The version and the endian indicator after it
+# are the bytes that text does not have.
+_MATLAB_SIGNATURE = b"MATLAB "
+_MATLAB_VERSION_OFFSET = 124
+_MATLAB_VERSIONS: tuple[bytes, ...] = (
+    b"\x00\x01IM",
+    b"\x01\x00MI",
+    b"\x00\x02IM",
+    b"\x02\x00MI",
+)
+
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
 _TAR_SIGNATURES: tuple[bytes, ...] = (b"ustar\x00", b"ustar ")
 _TAR_HEADER_SIZE = 512
 _TAR_CHECKSUM_OFFSET = 148
 _TAR_CHECKSUM_SIZE = 8
+
+# ICC color profiles have "acsp" at offset 36.  Text can have those letters
+# there too, so check the major version at offset 8: 2, 4 or 5 so far.
+_ICC_OFFSET = 36
+_ICC_SIGNATURE = b"acsp"
+_ICC_MAX_MAJOR_VERSION = 5
 
 # Signatures that are taken for a file name when a valid TAR header follows.
 # "MZ" has its own check, and no ordinary file name holds the newline in
@@ -533,6 +564,78 @@ def _has_theora_stream(data: bytes) -> bool:
     return False
 
 
+# An MP3 file need not carry an ID3 tag: many start straight at the first
+# MPEG audio frame.  A frame header is 11 sync bits, then the version,
+# layer, bitrate, sample rate, and padding that fix the frame's length.
+# Layer III is MP3.  Bitrates are in kbit/s, by bitrate index minus one;
+# MPEG-2 and 2.5 share the lower table and halve the length coefficient.
+_MP3_BITRATES_MPEG1 = (32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
+_MP3_BITRATES_MPEG2 = (8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
+_MP3_SAMPLE_RATES: dict[int, tuple[int, int, int]] = {
+    0: (11025, 12000, 8000),  # MPEG-2.5
+    2: (22050, 24000, 16000),  # MPEG-2
+    3: (44100, 48000, 32000),  # MPEG-1
+}
+
+
+def _mp3_frame(data: bytes, offset: int) -> tuple[int, int, int] | None:
+    """Read an MP3 frame header at *offset*.
+
+    :returns: ``(frame_length, version, sample_rate_index)``, or ``None``
+        when the four bytes there are not a Layer III header with a known
+        bitrate.  Free-format streams (bitrate index 0) have no length
+        the header can give, so they are left unrecognized.
+    """
+    if len(data) < offset + 4:
+        return None
+    first, second, third, fourth = data[offset : offset + 4]
+    version = (second >> 3) & 0x03
+    layer = (second >> 1) & 0x03
+    bitrate_index = third >> 4
+    sample_rate_index = (third >> 2) & 0x03
+    if (
+        first != 0xFF
+        or second & 0xE0 != 0xE0
+        or version == 1  # reserved
+        or layer != 1  # Layer III only; Layer I/II are .mp1/.mp2
+        or bitrate_index in (0, 15)  # free format / forbidden
+        or sample_rate_index == 3  # reserved
+        or fourth & 0x03 == 2  # reserved emphasis
+    ):
+        return None
+    bitrates = _MP3_BITRATES_MPEG1 if version == 3 else _MP3_BITRATES_MPEG2
+    bitrate = bitrates[bitrate_index - 1] * 1000
+    sample_rate = _MP3_SAMPLE_RATES[version][sample_rate_index]
+    coefficient = 144 if version == 3 else 72
+    length = coefficient * bitrate // sample_rate + ((third >> 1) & 0x01)
+    return length, version, sample_rate_index
+
+
+def _is_mp3(data: bytes, non_text_ascii: bytes) -> bool:
+    """Return whether *data* starts with MP3 frames.
+
+    Text can look like a frame header: the Russian for "is" starts with
+    ``ff e2 eb ff`` in Windows-1251.  A frame has control bytes near its
+    start and text does not.
+
+    One header is only four bytes, and other binary data can hold those
+    by chance, so when the window reaches past the first frame, a second
+    header of the same version and sample rate must start exactly where
+    the first frame ends.  A window cut off inside the first frame, or
+    just after it, has nothing more to check and is taken on the header.
+    """
+    first = _mp3_frame(data, 0)
+    if first is None or not _has_binary_header(data, non_text_ascii):
+        return False
+    length, version, sample_rate_index = first
+    if len(data) < length + 4:
+        return True
+    second = _mp3_frame(data, length)
+    return (
+        second is not None and second[1] == version and second[2] == sample_rate_index
+    )
+
+
 def _make_result(mime: str) -> DetectionResult:
     return DetectionResult(encoding=None, confidence=1.0, language=None, mime_type=mime)
 
@@ -702,16 +805,33 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
                 return None
             return _make_result(mime)
 
+    # MP3 frames, for a file with no ID3 tag to match above
+    if data[0] == 0xFF and _is_mp3(data, non_text_ascii):
+        return _make_result("audio/mpeg")
+
     # TAR archive — "ustar" at offset 257
     if len(data) >= _TAR_OFFSET + 6:
         tar_sig = data[_TAR_OFFSET : _TAR_OFFSET + 6]
         if tar_sig in _TAR_SIGNATURES:
             return _make_result("application/x-tar")
 
+    # ICC profile — "acsp" at offset 36 and a known major version at offset 8
+    if (
+        data.startswith(_ICC_SIGNATURE, _ICC_OFFSET)
+        and data[8] <= _ICC_MAX_MAJOR_VERSION
+    ):
+        return _make_result("application/vnd.iccprofile")
+
     # DICOM — "DICM" after the 128-byte preamble.  A preamble that holds a
     # TIFF header, so that image viewers can open the file, is a TIFF above.
     if data.startswith(_DICOM_SIGNATURE, _DICOM_OFFSET):
         return _make_result("application/dicom")
+
+    # MATLAB MAT-file — the version and byte order after the header text
+    if data.startswith(_MATLAB_SIGNATURE) and data.startswith(
+        _MATLAB_VERSIONS, _MATLAB_VERSION_OFFSET
+    ):
+        return _make_result("application/x-matlab-data")
 
     # BMP — the signature alone matches text, so check the DIB header size.
     # It comes after TAR: a tar whose first member name is 15 bytes long and

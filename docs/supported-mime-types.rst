@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **110 MIME types** across binary and text
+chardet identifies **115 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -26,6 +26,8 @@ identified them, or default to ``text/plain``.
      - Default for unknown binary
    * - ``application/pdf``
      - Magic (25 50 44 46)
+   * - ``application/tzif``
+     - Magic (54 5a 69 66)
    * - ``application/vnd.android.dex``
      - Magic (64 65 78 0a)
    * - ``application/vnd.android.package-archive``
@@ -38,6 +40,8 @@ identified them, or default to ``text/plain``.
      - Magic (!<arch>, first member debian-binary)
    * - ``application/vnd.hdfgroup.hdf5``
      - Magic (89 48 44 46)
+   * - ``application/vnd.iccprofile``
+     - acsp at offset 36, version at offset 8
    * - ``application/vnd.microsoft.portable-executable``
      - Magic (4d 5a)
    * - ``application/vnd.ms-asf``
@@ -112,6 +116,10 @@ identified them, or default to ``text/plain``.
      - Magic (04 22 4d 18)
    * - ``application/x-mach-binary``
      - Magic (fe ed fa ce/cf)
+   * - ``application/x-matlab-data``
+     - MATLAB header text and version at offset 124
+   * - ``application/x-msaccess``
+     - Magic (00 01 00 00, Standard Jet DB or Standard ACE DB)
    * - ``application/x-nib``
      - Magic (NIBArchive)
    * - ``application/x-numpy-data``
@@ -120,6 +128,8 @@ identified them, or default to ``text/plain``.
      - Magic (d0 cf 11 e0 a1 b1 1a e1)
    * - ``application/x-pcapng``
      - Magic (0a 0d 0d 0a, byte-order mark at offset 8)
+   * - ``application/x-qt-translation``
+     - Magic (3c b8 64 18 ca ef 9c 95)
    * - ``application/x-rpm``
      - Magic (ed ab ee db)
    * - ``application/x-sqlite3``

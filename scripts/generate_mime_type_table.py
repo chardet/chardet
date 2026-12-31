@@ -134,15 +134,31 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
         "DICM at offset 128",
         "Documents & Data",
     ),
+    (
+        b"MATLAB 5.0 MAT-file".ljust(124) + b"\x00\x01IM",
+        "MATLAB header text and version at offset 124",
+        "Documents & Data",
+    ),
     (b"%PDF-" + b"\x00" * 8, "Magic (25 50 44 46)", "Documents & Data"),
     (
         b"SQLite format 3\x00" + b"\x00" * 8,
         "Magic (53 51 4c 69 74 65)",
         "Documents & Data",
     ),
+    (
+        b"\x00\x01\x00\x00Standard Jet DB\x00\x01\x00\x00\x00" + b"\x00" * 8,
+        "Magic (00 01 00 00, Standard Jet DB or Standard ACE DB)",
+        "Documents & Data",
+    ),
     (b"ARROW1" + b"\x00" * 8, "Magic (41 52 52 4f 57 31)", "Documents & Data"),
     (b"PAR1" + b"\x00" * 8, "Magic (50 41 52 31)", "Documents & Data"),
     (b"glTF" + b"\x00" * 8, "Magic (67 6c 54 46)", "Documents & Data"),
+    (b"TZif2" + b"\x00" * 15, "Magic (54 5a 69 66)", "Documents & Data"),
+    (
+        b"\x00" * 8 + b"\x04" + b"\x00" * 27 + b"acsp",
+        "acsp at offset 36, version at offset 8",
+        "Documents & Data",
+    ),
     (b"\x00asm" + b"\x00" * 8, "Magic (00 61 73 6d)", "Documents & Data"),
     (
         b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
@@ -151,6 +167,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     (b"bplist00", "Magic (bplist00)", "Documents & Data"),
     (b"\xde\x12\x04\x95" + b"\x00" * 8, "Magic (de 12 04 95)", "Documents & Data"),
+    (
+        bytes.fromhex("3cb86418caef9c95cd211cbf60a1bddd"),
+        "Magic (3c b8 64 18 ca ef 9c 95)",
+        "Documents & Data",
+    ),
     (b"NIBArchive\x01\x00\x00\x00", "Magic (NIBArchive)", "Documents & Data"),
     (b"\x89HDF\r\n\x1a\n", "Magic (89 48 44 46)", "Documents & Data"),
     (b"\x93NUMPY", "Magic (93 4e 55 4d 50 59)", "Documents & Data"),

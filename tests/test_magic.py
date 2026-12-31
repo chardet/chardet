@@ -157,12 +157,56 @@ def test_empty_zip_archive(comment: bytes) -> None:
             b"\x00" * 128 + b"DICM\x02\x00\x01\x00OB\x00\x00\x02\x00\x00\x00\x00\x01",
             "application/dicom",
         ),
+        # MATLAB: 116 bytes of text, 8 bytes for a subsystem, then the version
+        # and the byte order, for level 5 and 7.3
+        (
+            b"MATLAB 5.0 MAT-file, Platform: GLNX86".ljust(124) + b"\x00\x01IM",
+            "application/x-matlab-data",
+        ),
+        (
+            b"MATLAB 5.0 MAT-file, Platform: SOL2".ljust(124) + b"\x01\x00MI",
+            "application/x-matlab-data",
+        ),
+        (
+            b"MATLAB 7.3 MAT-file, Platform: GLNXA64".ljust(124) + b"\x00\x02IM",
+            "application/x-matlab-data",
+        ),
+        (
+            b"MATLAB 7.3 MAT-file, Platform: SOL2".ljust(124) + b"\x02\x00MI",
+            "application/x-matlab-data",
+        ),
         (b"\x00" * 257 + b"ustar " + b"\x00" * 8, "application/x-tar"),
         # Documents / Data
         (b"%PDF-" + b"\x00" * 8, "application/pdf"),
         (b"SQLite format 3\x00" + b"\x00" * 8, "application/x-sqlite3"),
+        (
+            b"\x00\x01\x00\x00Standard Jet DB\x00\x01\x00\x00\x00" + b"\x00" * 8,
+            "application/x-msaccess",
+        ),
+        (
+            b"\x00\x01\x00\x00Standard ACE DB\x00\x01\x00\x00\x02" + b"\x00" * 8,
+            "application/x-msaccess",
+        ),
         (b"ARROW1" + b"\x00" * 8, "application/vnd.apache.arrow.file"),
         (b"PAR1" + b"\x00" * 8, "application/vnd.apache.parquet"),
+        # TZif, versions 1 and 2
+        (b"TZif" + b"\x00" * 20 + b"\x00\x00\x00\x01", "application/tzif"),
+        (b"TZif2" + b"\x00" * 19 + b"\x00\x00\x00\x04", "application/tzif"),
+        # ICC profiles, version 2.3 for a monitor and 4.1 for a printer
+        (
+            (
+                b"\x00\x00\x1b\x0alcms\x02\x30\x00\x00mntrRGB XYZ "
+                b"\x07\xd4\x00\x08\x00\x0d\x00\x0c\x00\x12\x00\x06acspMSFT"
+            ),
+            "application/vnd.iccprofile",
+        ),
+        (
+            (
+                b"\x00\x0a\xf8\x90APPL\x04\x10\x00\x00prtrCMYKLab "
+                b"\x07\xd7\x00\x07\x00\x1b\x00\x0b\x00\x0b\x00\x1dacspMSFT"
+            ),
+            "application/vnd.iccprofile",
+        ),
         (b"\x00asm" + b"\x00" * 8, "application/wasm"),
         (
             b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 16,
@@ -214,6 +258,14 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.confidence == 1.0
     assert result.language is None
     assert result.mime_type == expected_mime
+
+
+@pytest.mark.parametrize("engine", [b"Standard Jet DB", b"Standard ACE DB"])
+def test_detect_access_database_is_not_a_font(engine: bytes) -> None:
+    data = b"\x00\x01\x00\x00" + engine + b"\x00\x01\x00\x00\x00" + bytes(512)
+    result = chardet.detect(data)
+    assert result["mime_type"] == "application/x-msaccess"
+    assert result["encoding"] is None
 
 
 def test_detect_magic_matroska_doctype() -> None:
@@ -283,6 +335,71 @@ def test_detect_magic_cafebabe_macho_fat() -> None:
     result = detect_magic(data)
     assert result is not None
     assert result.mime_type == "application/x-mach-binary"
+
+
+@pytest.mark.parametrize(
+    ("header", "frame_length"),
+    [
+        # MPEG-1 Layer III, 128 kbit/s, 44.1 kHz: 144 * 128000 // 44100
+        (bytes.fromhex("fffb90c4"), 417),
+        # The same with the padding bit set, so one byte longer
+        (bytes.fromhex("fffb92c4"), 418),
+        # MPEG-2 Layer III, 64 kbit/s, 22.05 kHz: 72 * 64000 // 22050
+        (bytes.fromhex("fff380c4"), 208),
+        # MPEG-2.5 Layer III, 32 kbit/s, 11.025 kHz: 72 * 32000 // 11025
+        (bytes.fromhex("ffe340c4"), 208),
+    ],
+)
+def test_detect_magic_mp3_without_id3(header: bytes, frame_length: int) -> None:
+    """An MP3 with no ID3 tag starts straight at its first frame."""
+    frame = header + b"\x00" * (frame_length - len(header))
+    result = detect_magic(frame + frame)
+    assert result is not None
+    assert result.mime_type == "audio/mpeg"
+    # A window cut off inside the first frame is taken on the header.
+    result = detect_magic(frame[:100])
+    assert result is not None
+    assert result.mime_type == "audio/mpeg"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        # Too short for a frame header
+        bytes.fromhex("fffb90"),
+        # No second frame where the first frame's length puts it
+        bytes.fromhex("fffb90c4") + b"\x00" * 600,
+        # A second frame at a different sample rate (48 kHz)
+        bytes.fromhex("fffb90c4") + b"\x00" * 413 + bytes.fromhex("fffb94c4"),
+        # Reserved version, Layer II, and an AAC (ADTS) header, whose
+        # layer bits are always zero
+        bytes.fromhex("ffeb90c4") + b"\x00" * 600,
+        bytes.fromhex("fff490c4") + b"\x00" * 600,
+        bytes.fromhex("fff15040") + b"\x00" * 600,
+        # Free-format and forbidden bitrates, a reserved sample rate,
+        # and a reserved emphasis
+        bytes.fromhex("fffb00c4") + b"\x00" * 600,
+        bytes.fromhex("fffbf0c4") + b"\x00" * 600,
+        bytes.fromhex("fffb9cc4") + b"\x00" * 600,
+        bytes.fromhex("fffb90c6") + b"\x00" * 600,
+    ],
+)
+def test_detect_magic_mp3_rejects_other_data(data: bytes) -> None:
+    assert detect_magic(data) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "является обычным текстом на русском языке. Это простой текст.",
+        "явка обязательна",
+    ],
+)
+def test_russian_text_that_reads_as_an_mp3_frame(text: str) -> None:
+    """The first letters of these are a valid frame header in Windows-1251."""
+    result = chardet.detect(text.encode("cp1251"))
+    assert result["encoding"] == "Windows-1251"
+    assert result["mime_type"] == "text/plain"
 
 
 @pytest.mark.parametrize(("signature", "mime_type"), _MAGIC_NUMBERS)
@@ -462,6 +579,32 @@ def test_detect_magic_bmp_text_false_positive(data: bytes) -> None:
     assert detect_magic(data) is None
 
 
+def test_detect_magic_matlab_needs_version() -> None:
+    """Text about MATLAB is text, also when it is longer than the header."""
+    assert detect_magic(b"MATLAB 5.0 MAT-file, Platform: GLNX86") is None
+    assert detect_magic(b"MATLAB is a programming language.\n" * 8) is None
+
+
+def test_detect_matlab_file_that_reads_as_utf16() -> None:
+    """The nulls after the header text used to pass for UTF-16.
+
+    This is what ``scipy.io.savemat(file, {"x": [[1, 2, 3]]})`` writes.
+    """
+    header = (
+        b"MATLAB 5.0 MAT-file Platform: posix, Created on: Wed Dec 30 20:57:53 2026"
+    )
+    matrix = struct.pack(
+        "<11I4s2I3q",
+        *(14, 72, 6, 8, 14, 0, 5, 8, 1, 3, 0x10001),  # type, flags and shape
+        b"x",
+        *(12, 24),  # three int64 values follow
+        *(1, 2, 3),
+    )
+    result = chardet.detect(header.ljust(116) + b"\x00" * 8 + b"\x00\x01IM" + matrix)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/x-matlab-data"
+
+
 @pytest.mark.parametrize(
     "data",
     [
@@ -493,6 +636,18 @@ def test_detect_magic_dicom_needs_file_meta_element() -> None:
     """
     assert detect_magic(b"a" * 128 + b"DICM and then some text\n") is None
     assert detect_magic(b"\x00" * 128 + b"DICM") is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"TZif is the format of the files in /usr/share/zoneinfo.\n",
+        b"The signature of an ICC profile is \nacsp, at offset 36.\n",
+    ],
+)
+def test_detect_magic_tzif_and_icc_text(data: bytes) -> None:
+    """Text about the formats is text."""
+    assert detect_magic(data) is None
 
 
 @pytest.mark.parametrize(
