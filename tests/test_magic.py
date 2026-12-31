@@ -888,6 +888,24 @@ class TestZipSubtypeDetection:
         data = _make_zip_local_entry(b"mimetype", mime.encode("ascii"))
         assert chardet.detect(data)["mime_type"] == mime
 
+    @pytest.mark.parametrize(
+        "kind",
+        [
+            "base",
+            "chart-template",
+            "formula",
+            "formula-template",
+            "image-template",
+            "text-master-template",
+            "text-web",
+        ],
+    )
+    def test_opendocument_other_registered_types(self, kind: str) -> None:
+        """The rest of the OpenDocument types that IANA lists."""
+        mime = f"application/vnd.oasis.opendocument.{kind}"
+        data = _make_zip_local_entry(b"mimetype", mime.encode("ascii"))
+        assert chardet.detect(data)["mime_type"] == mime
+
     # --- False positive resistance ---
 
     @pytest.mark.parametrize(

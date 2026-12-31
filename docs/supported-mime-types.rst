@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **102 MIME types** across binary and text
+chardet identifies **109 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -44,13 +44,23 @@ identified them, or default to ``text/plain``.
      - Magic (30 26 b2 75 8e 66 cf 11)
    * - ``application/vnd.ms-cab-compressed``
      - Magic (4d 53 43 46)
+   * - ``application/vnd.oasis.opendocument.base``
+     - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.chart``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.chart-template``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.formula``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.formula-template``
      - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.graphics``
      - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.graphics-template``
      - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.image``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.image-template``
      - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.presentation``
      - ZIP mimetype entry
@@ -64,7 +74,11 @@ identified them, or default to ``text/plain``.
      - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.text-master``
      - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.text-master-template``
+     - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.text-template``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.text-web``
      - ZIP mimetype entry
    * - ``application/vnd.openxmlformats-officedocument.presentationml.presentation``
      - ZIP entry (ppt/)
