@@ -1,6 +1,8 @@
 # tests/test_detector.py
 from __future__ import annotations
 
+from array import array
+
 import pytest
 
 import chardet
@@ -85,6 +87,45 @@ def test_empty_feed_after_done_is_not_a_truncation():
     detector.feed(b"hello")
     detector.feed(b"")
     assert detector._input_truncated is False
+
+
+@pytest.mark.parametrize(
+    "chunk",
+    [
+        pytest.param(memoryview(b"abcdefgh").cast("H"), id="wide-view"),
+        pytest.param(memoryview(b"abcdefgh").cast("B", (2, 4)), id="matrix"),
+        pytest.param(array("H", memoryview(b"abcdefgh").cast("H")), id="array"),
+    ],
+)
+def test_buffer_inputs_respect_max_bytes(chunk: memoryview | array[int]):
+    detector = UniversalDetector(max_bytes=5)
+    detector.feed(b"x")
+    detector.feed(chunk)  # ty: ignore[invalid-argument-type]
+    assert detector.done
+    assert detector._buffer == b"xabcd"
+    assert detector._input_truncated
+
+
+def test_contiguous_buffer_exactly_fills_max_bytes():
+    detector = UniversalDetector(max_bytes=4)
+    detector.feed(memoryview(b"abcd").cast("H"))  # ty: ignore[invalid-argument-type]
+    assert detector.done
+    assert detector._buffer == b"abcd"
+    assert not detector._input_truncated
+
+
+def test_noncontiguous_buffer_preserves_type_error():
+    detector = UniversalDetector()
+    with pytest.raises(TypeError):
+        detector.feed(memoryview(b"abc")[::2])  # ty: ignore[invalid-argument-type]
+
+
+def test_sequence_of_byte_values_respects_max_bytes():
+    detector = UniversalDetector(max_bytes=2)
+    detector.feed([65, 66, 67])  # ty: ignore[invalid-argument-type]
+    assert detector.done
+    assert detector._buffer == b"AB"
+    assert detector._input_truncated
 
 
 def test_multiple_feeds():

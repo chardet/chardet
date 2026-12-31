@@ -129,10 +129,20 @@ class UniversalDetector:
                 self._input_truncated = True
             return
         validate_bytes_like(byte_str)
+        # Slice buffer exporters in bytes, regardless of their element size.
+        chunk: bytes | bytearray | memoryview = byte_str
+        if not isinstance(byte_str, (bytes, bytearray)):
+            try:
+                view = memoryview(byte_str)
+            except TypeError:
+                pass  # Preserve support for sequences of byte values.
+            else:
+                if view.c_contiguous:
+                    chunk = view.cast("B")
         remaining = self._request.max_bytes - len(self._buffer)
         if remaining > 0:
-            self._buffer.extend(byte_str[:remaining])
-        if len(byte_str) > max(remaining, 0):
+            self._buffer.extend(chunk[:remaining])
+        if len(chunk) > max(remaining, 0):
             # Bytes beyond the cap were dropped: the buffer is a truncated
             # view of the caller's stream, which the pipeline cannot infer
             # from the buffer length alone (it equals max_bytes exactly).
