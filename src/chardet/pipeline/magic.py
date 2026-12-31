@@ -338,12 +338,22 @@ _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
     {
         b"application/vnd.oasis.opendocument.text",
         b"application/vnd.oasis.opendocument.text-template",
+        b"application/vnd.oasis.opendocument.text-master",
+        b"application/vnd.oasis.opendocument.text-master-template",
+        b"application/vnd.oasis.opendocument.text-web",
         b"application/vnd.oasis.opendocument.spreadsheet",
         b"application/vnd.oasis.opendocument.spreadsheet-template",
         b"application/vnd.oasis.opendocument.presentation",
         b"application/vnd.oasis.opendocument.presentation-template",
         b"application/vnd.oasis.opendocument.graphics",
         b"application/vnd.oasis.opendocument.graphics-template",
+        b"application/vnd.oasis.opendocument.chart",
+        b"application/vnd.oasis.opendocument.chart-template",
+        b"application/vnd.oasis.opendocument.image",
+        b"application/vnd.oasis.opendocument.image-template",
+        b"application/vnd.oasis.opendocument.formula",
+        b"application/vnd.oasis.opendocument.formula-template",
+        b"application/vnd.oasis.opendocument.base",
     }
 )
 
