@@ -7,6 +7,7 @@ annotations.
 
 from chardet._utils import count_deleted
 from chardet.pipeline import ASCII_TEXT_BYTES, HIGH_BYTES, DetectionResult
+from chardet.pipeline.ascii import ansi_sequence_spans
 
 # (prefix_bytes, mime_type) — longest prefix first to avoid shorter prefixes
 # shadowing longer ones. All entries match at offset 0.
@@ -240,6 +241,17 @@ _BMP_DIB_HEADER_SIZES: frozenset[int] = frozenset(
     {12, 16, 24, 40, 48, 52, 56, 64, 108, 124}
 )
 
+# Blender (.blend) has two headers.  Before 5.0: "BLENDER", a
+# pointer-size byte ("-" for 64-bit, "_" for 32-bit), a byte-order byte
+# ("v" little-endian, "V" big-endian), and the version as three digits
+# ("402" for 4.2).  From 5.0: "BLENDER", the header size as two digits
+# ("17"), "-", the file format version as two digits ("01"), "v", and
+# the version as four digits ("0500" for 5.0).  Either way the first data
+# block follows, its code four uppercase letters or digits ("REND",
+# "GLOB").  The signature alone starts ordinary text about Blender, so
+# the whole header has to match.
+_BLENDER_SIGNATURE = b"BLENDER"
+
 # ZIP-based format detection — scan the first 4 KB for local file headers
 # and classify based on entry filenames or content.  Many ZIP generators
 # set the data-descriptor flag on every entry, making sequential header
@@ -449,6 +461,10 @@ def _classify_zip(data: bytes) -> str:
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
                 content_len = int.from_bytes(scan[idx + 22 : idx + 26], "little")
+                if content_len == 0xFFFFFFFF and not flags & 0x0008:
+                    # Stored entries have equal compressed and uncompressed sizes.
+                    extra = scan[name_start + name_len : content_start]
+                    content_len = _zip64_compressed_size(extra) or 0
                 # A streaming ZIP writer cannot patch the local sizes.
                 # The descriptor signature delimits the stored MIME string.
                 if flags & 0x0008 and not content_len:
@@ -556,6 +572,23 @@ def _signature_may_be_file_name(data: bytes) -> bool:
     return False
 
 
+def _has_binary_header(data: bytes, non_text_ascii: bytes) -> bool:
+    """Check for control bytes outside terminal sequences after a short signature."""
+    header = data[:_TEXT_GATE_BYTES]
+    controls = count_deleted(header, non_text_ascii)
+    if not controls:
+        return False
+    spans = ansi_sequence_spans(header)
+    if not spans:
+        return True
+    # A lone ESC at the edge of the header is not evidence of a sequence.
+    return controls > sum(
+        count_deleted(header[start:end], non_text_ascii)
+        for start, end in spans
+        if end - start > 1
+    )
+
+
 def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     """Check *data* for known binary file magic numbers."""
     if not data:
@@ -648,9 +681,8 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     # Fixed-offset magic numbers (all at offset 0)
     for prefix, mime in _MAGIC_BY_FIRST_BYTE.get(data[0], ()):
         if data.startswith(prefix):
-            if (
-                prefix in _TEXT_PLAUSIBLE_PREFIXES
-                and count_deleted(data[:_TEXT_GATE_BYTES], non_text_ascii) == 0
+            if prefix in _TEXT_PLAUSIBLE_PREFIXES and not _has_binary_header(
+                data, non_text_ascii
             ):
                 return None
             return _make_result(mime)
@@ -676,6 +708,31 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         )
         if dib_size in _BMP_DIB_HEADER_SIZES:
             return _make_result("image/bmp")
+
+    # Blender — the signature alone matches text, so check the whole
+    # header (either layout, see _BLENDER_SIGNATURE) and the block code
+    # that follows it.
+    if data.startswith(_BLENDER_SIGNATURE) and (
+        (
+            len(data) >= 16
+            and data[7:8] in (b"-", b"_")
+            and data[8:9] in (b"v", b"V")
+            and data[9:12].isdigit()
+            and data[12:16].isalnum()
+            and data[12:16].upper() == data[12:16]
+        )
+        or (
+            len(data) >= 21
+            and data[7:9] == b"17"
+            and data[9:10] == b"-"
+            and data[10:12].isdigit()
+            and data[12:13] == b"v"
+            and data[13:17].isdigit()
+            and data[17:21].isalnum()
+            and data[17:21].upper() == data[17:21]
+        )
+    ):
+        return _make_result("application/x-blender")
 
     return None
 

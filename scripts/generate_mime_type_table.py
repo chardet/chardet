@@ -155,6 +155,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"\x89HDF\r\n\x1a\n", "Magic (89 48 44 46)", "Documents & Data"),
     (b"\x93NUMPY", "Magic (93 4e 55 4d 50 59)", "Documents & Data"),
     (b"GGUF" + b"\x00" * 8, "Magic (47 47 55 46)", "Documents & Data"),
+    (
+        b"BLENDER-v402REND" + b"\x00" * 8,
+        "Magic (BLENDER, pointer size, byte order, version, block code)",
+        "Documents & Data",
+    ),
     (b"\xd4\xc3\xb2\xa1\x02\x00\x04\x00", "Magic (d4 c3 b2 a1)", "Documents & Data"),
     (
         b"\n\r\r\n\x1c\x00\x00\x00\x4d\x3c\x2b\x1a",

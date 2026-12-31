@@ -9,7 +9,7 @@ from typing import ClassVar
 
 from chardet import _utils
 from chardet._request import DetectionRequest
-from chardet._utils import DEFAULT_MAX_BYTES
+from chardet._utils import DEFAULT_MAX_BYTES, validate_bytes_like
 from chardet.enums import EncodingEra, LanguageFilter
 from chardet.output_names import PREFERRED_SUPERSET
 from chardet.pipeline import _NONE_RESULT, DetectionDict
@@ -114,6 +114,7 @@ class UniversalDetector:
         ignored until :meth:`reset` is called.
 
         :param byte_str: The next chunk of bytes to examine.
+        :raises TypeError: If *byte_str* is an ``int``, a ``str``, or ``None``.
         :raises ValueError: If called after :meth:`close` without a
             :meth:`reset`.
         """
@@ -127,6 +128,7 @@ class UniversalDetector:
             if byte_str:
                 self._input_truncated = True
             return
+        validate_bytes_like(byte_str)
         remaining = self._request.max_bytes - len(self._buffer)
         if remaining > 0:
             self._buffer.extend(byte_str[:remaining])

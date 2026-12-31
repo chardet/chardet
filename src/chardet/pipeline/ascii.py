@@ -5,6 +5,8 @@ this module is compiled with mypyc, which does not support PEP 563 string
 annotations.
 """
 
+import re
+
 from chardet._utils import count_deleted
 from chardet.pipeline import ASCII_TEXT_BYTES, DetectionResult
 
@@ -26,6 +28,13 @@ _MAX_NULL_FRACTION = 0.05
 
 _ESC = 0x1B
 _BEL = 0x07
+_BS = 0x08
+
+# Backspaces that go back over text: nroff writes bold as ``N\bN`` and
+# underlined as ``_\bN`` (``man ls > ls.txt`` on macOS and the BSDs), and
+# progress displays write ``10%\b\b\b20%``.  They follow a printable byte,
+# and more text follows them unless the examination window ends there.
+_ASCII_BACKSPACES = re.compile(rb"(?<=[\x20-\x7e])\x08+(?=[\t-\r\x20-\x7e]|\Z)")
 
 
 def _ansi_sequence_end(data: bytes, start: int) -> int:
@@ -111,8 +120,9 @@ def detect_ascii(data: bytes) -> DetectionResult | None:
 
     Tolerates sparse null bytes (``\x00``) up to ``_MAX_NULL_FRACTION`` of
     the data, returning confidence 0.99 instead of 1.0 to distinguish from
-    pure ASCII.  ANSI escape sequences are tolerated the same way: the
-    text around them must still be ASCII, and the answer is 0.99.
+    pure ASCII.  ANSI escape sequences and backspaces between text are
+    tolerated the same way: the text around them must still be ASCII, and
+    the answer is 0.99.
 
     :param data: The raw byte data to examine.
     :returns: A :class:`DetectionResult` for ASCII, or ``None``.
@@ -140,6 +150,13 @@ def detect_ascii(data: bytes) -> DetectionResult | None:
         if not text:
             return None
         if detect_ascii(bytes(text)) is None:
+            return None
+        return DetectionResult(encoding="ascii", confidence=0.99, language=None)
+    if _BS in data:
+        # As above: the text without them must be ASCII.  A backspace in
+        # any other place disqualifies the data.
+        without = _ASCII_BACKSPACES.sub(b"", data)
+        if _BS in without or detect_ascii(without) is None:
             return None
         return DetectionResult(encoding="ascii", confidence=0.99, language=None)
     # Count rather than materialize the remainder: on a large all-ASCII

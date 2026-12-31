@@ -176,6 +176,11 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"\x89HDF\r\n\x1a\n" + b"\x00" * 8, "application/vnd.hdfgroup.hdf5"),
         (b"\x93NUMPY\x01\x00v\x00{'descr': '<f8'", "application/x-numpy-data"),
         (b"GGUF" + struct.pack("<I2Q", 3, 1, 2), "application/x-gguf"),
+        # Blender: signature, pointer size, byte order, version, first block
+        (b"BLENDER-v402REND" + b"\x00" * 32, "application/x-blender"),
+        (b"BLENDER_V280GLOB" + b"\x00" * 32, "application/x-blender"),
+        # Blender 5.0+: 17-byte header, format version, four-digit version
+        (b"BLENDER17-01v0500REND" + b"\x00" * 32, "application/x-blender"),
         # pcap: signature, then version 2.4, in both byte orders and with
         # microsecond and nanosecond timestamps
         (struct.pack("<I2H", 0xA1B2C3D4, 2, 4), "application/vnd.tcpdump.pcap"),
@@ -337,6 +342,28 @@ def test_detect_magic_short_signature_on_text_rejected(data: bytes) -> None:
     assert detect_magic(data) is None
 
 
+@pytest.mark.parametrize(
+    ("data", "encoding"),
+    [
+        # Voyager carries the song. This line only carries its title.
+        (b"ID3 title: \x1b[01;31m\x1b[KIzlel e Delyo Haydutin\x1b[m\x1b[K\n", "ascii"),
+        ("OTTO \x1b[31mMüller\x1b[0m\n".encode(), "utf-8"),
+        (b"MZ \x1b]8;;https://example.org\x07link\x1b]8;;\x07\n", "ascii"),
+    ],
+)
+def test_short_signature_in_terminal_output(data: bytes, encoding: str) -> None:
+    result = chardet.detect(data)
+    assert result["encoding"] == encoding
+    assert result["mime_type"] == "text/plain"
+
+
+@pytest.mark.parametrize("suffix", [b"\x1b[31mred\x1b[0m\x00", b"\x1b\x01"])
+def test_short_signature_with_other_controls(suffix: bytes) -> None:
+    result = detect_magic(b"ID3" + suffix)
+    assert result is not None
+    assert result.mime_type == "audio/mpeg"
+
+
 _CONTROL_BYTES = [b"\x00", b"\x0b", b"\x0c", b"\x1b", b"\x7f"]
 
 
@@ -431,6 +458,29 @@ def test_detect_magic_bmp_text_false_positive(data: bytes) -> None:
 
     Without a known DIB header size at offset 14, the two-letter signature
     is just the start of a word.
+    """
+    assert detect_magic(data) is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"BLENDER is a 3D creation suite.\n",
+        b"BLENDER-v402 release notes\n",
+        b"BLENDER-x402REND" + b"\x00" * 32,
+        b"BLENDER-v40xREND" + b"\x00" * 32,
+        b"BLENDER-v402",
+        b"BLENDER17-01v0500 release notes\n",
+        b"BLENDER17-01v050xREND" + b"\x00" * 32,
+        b"BLENDER17-01v0500",
+    ],
+)
+def test_detect_magic_blender_text_false_positive(data: bytes) -> None:
+    """Text that starts with "BLENDER" is not a Blender file.
+
+    A .blend header is the signature, a pointer-size byte, a byte-order
+    byte, a three-digit version, and then the first data block; anything
+    shorter or looser is just the start of a sentence about Blender.
     """
     assert detect_magic(data) is None
 
@@ -853,6 +903,27 @@ class TestZipSubtypeDetection:
         assert chardet.detect(data)["mime_type"] == mime
         truncated = data[: data.index(b"PK\x07\x08")]
         assert chardet.detect(truncated)["mime_type"] == "application/zip"
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    def test_zip64_mimetype(self, *, streamed: bool) -> None:
+        mime = b"application/vnd.oasis.opendocument.text"
+        # Python 3.10's zipfile writes small sizes back into the local header
+        # even with force_zip64=True. Exercise the sentinels directly.
+        size = 0 if streamed else len(mime)
+        extra = struct.pack("<HHQQ", 1, 16, size, size)
+        header = bytearray(_make_zip_local_entry(b"mimetype"))
+        header[4:6] = (45).to_bytes(2, "little")
+        header[18:26] = b"\xff" * 8
+        header[28:30] = len(extra).to_bytes(2, "little")
+        if streamed:
+            # A descriptor signature can be part of the payload itself.
+            header[6:8] = (8).to_bytes(2, "little")
+            data = bytes(header) + extra + mime + b"PK\x07\x08more"
+            assert chardet.detect(data)["mime_type"] == "application/zip"
+        else:
+            data = bytes(header) + extra + mime
+            assert chardet.detect(data)["mime_type"] == mime.decode("ascii")
+            assert chardet.detect(data[:-1])["mime_type"] == "application/zip"
 
     def test_odt_detected(self) -> None:
         data = _make_zip_local_entry(
