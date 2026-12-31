@@ -98,6 +98,11 @@ Unreleased
   (`RayT <https://github.com/Jelly-RayTian>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#491 <https://github.com/chardet/chardet/pull/491>`_)
+- An ``encoding_era`` that selects no era, such as ``EncodingEra(0)``, now
+  raises ``ValueError``.  It used to return ``None`` for every input.
+  (`baimo <https://github.com/baimocn>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#542 <https://github.com/chardet/chardet/pull/542>`_)
 - ``detect()`` and ``detect_all()`` now raise ``TypeError`` for an int.
   ``detect(123)`` used to make up 123 null bytes and call them binary.
   (`baimo <https://github.com/baimocn>`_;
