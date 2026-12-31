@@ -76,6 +76,12 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # Documents / Data
     (b"%PDF-", "application/pdf"),
     (b"SQLite format 3\x00", "application/x-sqlite3"),
+    # Microsoft Access databases (.mdb on Jet, .accdb on ACE) open with
+    # the TrueType sfnt version, 00 01 00 00, so the engine string at
+    # offset 4 has to be part of the signature -- and these entries have
+    # to precede the font entry below, or a database reads as a font.
+    (b"\x00\x01\x00\x00Standard Jet DB", "application/x-msaccess"),
+    (b"\x00\x01\x00\x00Standard ACE DB", "application/x-msaccess"),
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
     (b"glTF", "model/gltf-binary"),
@@ -202,6 +208,18 @@ _PCAPNG_BYTE_ORDERS: tuple[bytes, ...] = (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4
 _DICOM_OFFSET = 128
 _DICOM_SIGNATURE = b"DICM\x02\x00"
 
+# MATLAB MAT-files, level 5 and 7.3, open with 124 bytes of text ("MATLAB 5.0
+# MAT-file, Platform: ...").  The version and the endian indicator after it
+# are the bytes that text does not have.
+_MATLAB_SIGNATURE = b"MATLAB "
+_MATLAB_VERSION_OFFSET = 124
+_MATLAB_VERSIONS: tuple[bytes, ...] = (
+    b"\x00\x01IM",
+    b"\x01\x00MI",
+    b"\x00\x02IM",
+    b"\x02\x00MI",
+)
+
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
 _TAR_SIGNATURES: tuple[bytes, ...] = (b"ustar\x00", b"ustar ")
@@ -249,6 +267,17 @@ _BMP_DIB_HEADER_SIZES: frozenset[int] = frozenset(
     {12, 16, 24, 40, 48, 52, 56, 64, 108, 124}
 )
 
+# Blender (.blend) has two headers.  Before 5.0: "BLENDER", a
+# pointer-size byte ("-" for 64-bit, "_" for 32-bit), a byte-order byte
+# ("v" little-endian, "V" big-endian), and the version as three digits
+# ("402" for 4.2).  From 5.0: "BLENDER", the header size as two digits
+# ("17"), "-", the file format version as two digits ("01"), "v", and
+# the version as four digits ("0500" for 5.0).  Either way the first data
+# block follows, its code four uppercase letters or digits ("REND",
+# "GLOB").  The signature alone starts ordinary text about Blender, so
+# the whole header has to match.
+_BLENDER_SIGNATURE = b"BLENDER"
+
 # ZIP-based format detection — scan the first 4 KB for local file headers
 # and classify based on entry filenames or content.  Many ZIP generators
 # set the data-descriptor flag on every entry, making sequential header
@@ -276,23 +305,81 @@ _ZIP_FILENAME_PREFIXES: tuple[tuple[bytes, str], ...] = (
 _ZIP_FILENAMES: dict[bytes, str] = {
     # Java
     b"META-INF/MANIFEST.MF": "application/java-archive",
-    # Android
-    b"AndroidManifest.xml": "application/vnd.android.package-archive",
     # EPUB
     b"META-INF/container.xml": "application/epub+zip",
 }
+
+# An AndroidManifest.xml at the root names an Android package, but not
+# which kind: an installable APK and a library archive (.aar) both hold
+# one, so the manifest verdict waits for the rest of the scan.  The
+# library layout holds classes.jar (and, from recent Gradle plugins, the
+# AAR metadata entry) where an APK holds compiled code and resources
+# (classes*.dex, resources.arsc).  R.txt is weaker evidence: it is part
+# of the library layout, but an APK can also carry one at its root, so
+# it only decides when no APK marker is in the scan window.  There is no
+# registered MIME type for the library archive, so it keeps the generic
+# ZIP answer rather than borrowing the APK's.
+_ANDROID_MANIFEST = b"AndroidManifest.xml"
+_APK_MIME = "application/vnd.android.package-archive"
+_AAR_MARKERS: frozenset[bytes] = frozenset(
+    {
+        b"classes.jar",
+        b"META-INF/com/android/build/gradle/aar-metadata.properties",
+    }
+)
+
+
+def _android_entry_kind(name: bytes) -> str | None:
+    """Name the Android package marker an entry is, if it is one."""
+    if name in _AAR_MARKERS:
+        return "aar"
+    if name == b"R.txt":
+        return "r_txt"
+    if name == b"resources.arsc" or (
+        name.startswith(b"classes") and name.endswith(b".dex")
+    ):
+        return "apk"
+    if name == _ANDROID_MANIFEST:
+        return "manifest"
+    return None
+
+
+def _android_package_mime(kinds: set[str]) -> str:
+    """Name the package type from the markers the whole scan found.
+
+    A library marker decides for the library layout; an APK marker outweighs
+    a lone R.txt.  R.txt with neither marker in the window cannot be told
+    apart from a library archive whose classes.jar starts past the limit, so
+    it keeps the library answer.
+    """
+    if "manifest" not in kinds or "aar" in kinds:
+        return "application/zip"
+    if "r_txt" in kinds and "apk" not in kinds:
+        return "application/zip"
+    return _APK_MIME
+
 
 # OpenDocument MIME types recognized in the "mimetype" entry content.
 _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
     {
         b"application/vnd.oasis.opendocument.text",
         b"application/vnd.oasis.opendocument.text-template",
+        b"application/vnd.oasis.opendocument.text-master",
+        b"application/vnd.oasis.opendocument.text-master-template",
+        b"application/vnd.oasis.opendocument.text-web",
         b"application/vnd.oasis.opendocument.spreadsheet",
         b"application/vnd.oasis.opendocument.spreadsheet-template",
         b"application/vnd.oasis.opendocument.presentation",
         b"application/vnd.oasis.opendocument.presentation-template",
         b"application/vnd.oasis.opendocument.graphics",
         b"application/vnd.oasis.opendocument.graphics-template",
+        b"application/vnd.oasis.opendocument.chart",
+        b"application/vnd.oasis.opendocument.chart-template",
+        b"application/vnd.oasis.opendocument.image",
+        b"application/vnd.oasis.opendocument.image-template",
+        b"application/vnd.oasis.opendocument.formula",
+        b"application/vnd.oasis.opendocument.formula-template",
+        b"application/vnd.oasis.opendocument.base",
     }
 )
 
@@ -371,6 +458,7 @@ def _classify_zip(data: bytes) -> str:
     """
     scan = data[:_ZIP_SCAN_LIMIT]
     offset = 0
+    android_kinds: set[str] = set()
     while True:
         idx = scan.find(_ZIP_SIGNATURE, offset)
         if idx == -1 or len(scan) < idx + 30:
@@ -381,21 +469,30 @@ def _classify_zip(data: bytes) -> str:
         if len(scan) < name_start + name_len:
             break
         name = scan[name_start : name_start + name_len]
-        # Check filename prefixes
-        for prefix, mime in _ZIP_FILENAME_PREFIXES:
-            if name.startswith(prefix):
-                return mime
-        exact_mime = _ZIP_FILENAMES.get(name)
-        if exact_mime is not None:
-            return exact_mime
-        # A wheel's metadata directory is at the archive root, not nested
-        # inside a directory such as a packaged virtual environment.
-        directory, separator, _ = name.partition(b"/")
-        if separator and directory.endswith(b".dist-info"):
-            return "application/x-wheel+zip"
-        # EPUB and OpenDocument store an uncompressed "mimetype" entry.
         flags = int.from_bytes(scan[idx + 6 : idx + 8], "little")
-        if name == b"mimetype":
+        # Android markers may appear in any order, so the manifest
+        # verdict waits for the whole scan.  Once a manifest is seen no
+        # other subtype may claim the archive either, since a signed APK
+        # also holds META-INF/MANIFEST.MF.
+        kind = _android_entry_kind(name)
+        if kind is not None:
+            android_kinds.add(kind)
+        elif "manifest" not in android_kinds:
+            # Check filename prefixes
+            for prefix, mime in _ZIP_FILENAME_PREFIXES:
+                if name.startswith(prefix):
+                    return mime
+            exact_mime = _ZIP_FILENAMES.get(name)
+            if exact_mime is not None:
+                return exact_mime
+            # A wheel's metadata directory is at the archive root, not
+            # nested inside a directory such as a packaged virtual
+            # environment.
+            directory, separator, _ = name.partition(b"/")
+            if separator and directory.endswith(b".dist-info"):
+                return "application/x-wheel+zip"
+        # EPUB and OpenDocument store an uncompressed "mimetype" entry.
+        if name == b"mimetype" and "manifest" not in android_kinds:
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
@@ -436,7 +533,7 @@ def _classify_zip(data: bytes) -> str:
                 break
             content_size = zip64_size
         offset = extra_end + content_size
-    return "application/zip"
+    return _android_package_mime(android_kinds)
 
 
 def _has_theora_stream(data: bytes) -> bool:
@@ -644,6 +741,12 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     if data.startswith(_DICOM_SIGNATURE, _DICOM_OFFSET):
         return _make_result("application/dicom")
 
+    # MATLAB MAT-file — the version and byte order after the header text
+    if data.startswith(_MATLAB_SIGNATURE) and data.startswith(
+        _MATLAB_VERSIONS, _MATLAB_VERSION_OFFSET
+    ):
+        return _make_result("application/x-matlab-data")
+
     # BMP — the signature alone matches text, so check the DIB header size.
     # It comes after TAR: a tar whose first member name is 15 bytes long and
     # starts with "BM" puts the name's last byte and three NULs at offset
@@ -654,6 +757,31 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         )
         if dib_size in _BMP_DIB_HEADER_SIZES:
             return _make_result("image/bmp")
+
+    # Blender — the signature alone matches text, so check the whole
+    # header (either layout, see _BLENDER_SIGNATURE) and the block code
+    # that follows it.
+    if data.startswith(_BLENDER_SIGNATURE) and (
+        (
+            len(data) >= 16
+            and data[7:8] in (b"-", b"_")
+            and data[8:9] in (b"v", b"V")
+            and data[9:12].isdigit()
+            and data[12:16].isalnum()
+            and data[12:16].upper() == data[12:16]
+        )
+        or (
+            len(data) >= 21
+            and data[7:9] == b"17"
+            and data[9:10] == b"-"
+            and data[10:12].isdigit()
+            and data[12:13] == b"v"
+            and data[13:17].isdigit()
+            and data[17:21].isalnum()
+            and data[17:21].upper() == data[17:21]
+        )
+    ):
+        return _make_result("application/x-blender")
 
     return None
 
