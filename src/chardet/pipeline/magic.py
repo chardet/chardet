@@ -306,6 +306,21 @@ def _android_entry_kind(name: bytes) -> str | None:
     return None
 
 
+def _android_package_mime(kinds: set[str]) -> str:
+    """Name the package type from the markers the whole scan found.
+
+    A library marker decides for the library layout; an APK marker outweighs
+    a lone R.txt.  R.txt with neither marker in the window cannot be told
+    apart from a library archive whose classes.jar starts past the limit, so
+    it keeps the library answer.
+    """
+    if "manifest" not in kinds or "aar" in kinds:
+        return "application/zip"
+    if "r_txt" in kinds and "apk" not in kinds:
+        return "application/zip"
+    return _APK_MIME
+
+
 # OpenDocument MIME types recognized in the "mimetype" entry content.
 _OPENDOCUMENT_MIMES: frozenset[bytes] = frozenset(
     {
@@ -466,17 +481,7 @@ def _classify_zip(data: bytes) -> str:
                 break
             content_size = zip64_size
         offset = extra_end + content_size
-    if "manifest" not in android_kinds:
-        return "application/zip"
-    # A library marker decides for the library layout; an APK marker
-    # outweighs a lone R.txt.  R.txt with neither marker in the window
-    # cannot be told apart from a library archive whose classes.jar
-    # starts past the limit, so it keeps the library answer.
-    if "aar" in android_kinds or (
-        "r_txt" in android_kinds and "apk" not in android_kinds
-    ):
-        return "application/zip"
-    return _APK_MIME
+    return _android_package_mime(android_kinds)
 
 
 def _has_theora_stream(data: bytes) -> bool:
