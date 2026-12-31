@@ -241,6 +241,12 @@ Unreleased
   being reported as installable APKs.
   (`Khanhduy203 <https://github.com/Khanhduy203>`_,
   `#534 <https://github.com/chardet/chardet/pull/534>`_)
+- Signed APKs that start with a JAR manifest are now
+  ``application/vnd.android.package-archive`` instead of
+  ``application/java-archive``.
+  (`Ceylan Tao <https://github.com/Ceylan-T>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#543 <https://github.com/chardet/chardet/pull/543>`_)
 - The first few bytes of an MP4, MOV, HEIC, or AVIF file are now enough
   to recognize it.  When the input ended inside the ``ftyp`` box, it could
   come back as UTF-16 text.
