@@ -277,8 +277,6 @@ _ZIP_FILENAME_PREFIXES: tuple[tuple[bytes, str], ...] = (
 # These are complete entry names, not directory prefixes.  A backup such as
 # AndroidManifest.xml.bak is not the APK's manifest.
 _ZIP_FILENAMES: dict[bytes, str] = {
-    # Java
-    b"META-INF/MANIFEST.MF": "application/java-archive",
     # EPUB
     b"META-INF/container.xml": "application/epub+zip",
 }
@@ -302,9 +300,12 @@ _AAR_MARKERS: frozenset[bytes] = frozenset(
     }
 )
 
+# The kinds from _android_entry_kind that settle which family a ZIP is in.
+_PACKAGE_MANIFESTS: frozenset[str] = frozenset({"manifest", "jar"})
+
 
 def _android_entry_kind(name: bytes) -> str | None:
-    """Name the Android package marker an entry is, if it is one."""
+    """Name the Android or Java package marker an entry is, if it is one."""
     if name in _AAR_MARKERS:
         return "aar"
     if name == b"R.txt":
@@ -315,6 +316,8 @@ def _android_entry_kind(name: bytes) -> str | None:
         return "apk"
     if name == _ANDROID_MANIFEST:
         return "manifest"
+    if name == b"META-INF/MANIFEST.MF":
+        return "jar"
     return None
 
 
@@ -326,7 +329,9 @@ def _android_package_mime(kinds: set[str]) -> str:
     apart from a library archive whose classes.jar starts past the limit, so
     it keeps the library answer.
     """
-    if "manifest" not in kinds or "aar" in kinds:
+    if "manifest" not in kinds:
+        return "application/java-archive" if "jar" in kinds else "application/zip"
+    if "aar" in kinds:
         return "application/zip"
     if "r_txt" in kinds and "apk" not in kinds:
         return "application/zip"
@@ -433,7 +438,6 @@ def _classify_zip(data: bytes) -> str:
     scan = data[:_ZIP_SCAN_LIMIT]
     offset = 0
     android_kinds: set[str] = set()
-    jar_seen = False
     while True:
         idx = scan.find(_ZIP_SIGNATURE, offset)
         if idx == -1 or len(scan) < idx + 30:
@@ -447,13 +451,12 @@ def _classify_zip(data: bytes) -> str:
         flags = int.from_bytes(scan[idx + 6 : idx + 8], "little")
         # Android markers may appear in any order, so the manifest
         # verdict waits for the whole scan.  A signed APK can also have
-        # a JAR manifest, before or after any Android markers.
+        # a JAR manifest, before or after any Android markers.  Once either
+        # manifest is seen, no other subtype may claim the archive.
         kind = _android_entry_kind(name)
         if kind is not None:
             android_kinds.add(kind)
-        elif name == b"META-INF/MANIFEST.MF":
-            jar_seen = True
-        elif "manifest" not in android_kinds and not jar_seen:
+        elif android_kinds.isdisjoint(_PACKAGE_MANIFESTS):
             # Check filename prefixes
             for prefix, mime in _ZIP_FILENAME_PREFIXES:
                 if name.startswith(prefix):
@@ -468,7 +471,7 @@ def _classify_zip(data: bytes) -> str:
             if separator and directory.endswith(b".dist-info"):
                 return "application/x-wheel+zip"
         # EPUB and OpenDocument store an uncompressed "mimetype" entry.
-        if name == b"mimetype" and "manifest" not in android_kinds and not jar_seen:
+        if name == b"mimetype" and android_kinds.isdisjoint(_PACKAGE_MANIFESTS):
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
@@ -509,8 +512,6 @@ def _classify_zip(data: bytes) -> str:
                 break
             content_size = zip64_size
         offset = extra_end + content_size
-    if jar_seen and "manifest" not in android_kinds:
-        return "application/java-archive"
     return _android_package_mime(android_kinds)
 
 

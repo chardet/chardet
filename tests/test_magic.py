@@ -723,6 +723,8 @@ class TestZipSubtypeDetection:
             # The layout the Android Gradle plugin writes: the manifest
             # first, then the library markers.
             [b"AndroidManifest.xml", b"R.txt", b"classes.jar"],
+            # A library with a JAR manifest in front
+            [b"META-INF/MANIFEST.MF", b"AndroidManifest.xml", b"classes.jar"],
             [b"R.txt", b"AndroidManifest.xml", b"classes.jar"],
             [b"classes.jar", b"AndroidManifest.xml"],
             # R.txt alone in the window: a library archive whose
