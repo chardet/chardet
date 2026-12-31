@@ -158,6 +158,11 @@ def test_empty_zip_archive(comment: bytes) -> None:
             "application/dicom",
         ),
         (b"\x00" * 257 + b"ustar " + b"\x00" * 8, "application/x-tar"),
+        # Documents / Data
+        (b"%PDF-" + b"\x00" * 8, "application/pdf"),
+        (b"SQLite format 3\x00" + b"\x00" * 8, "application/x-sqlite3"),
+        (b"ARROW1" + b"\x00" * 8, "application/vnd.apache.arrow.file"),
+        (b"PAR1" + b"\x00" * 8, "application/vnd.apache.parquet"),
         # TZif, versions 1 and 2
         (b"TZif" + b"\x00" * 20 + b"\x00\x00\x00\x01", "application/tzif"),
         (b"TZif2" + b"\x00" * 19 + b"\x00\x00\x00\x04", "application/tzif"),
@@ -176,11 +181,6 @@ def test_empty_zip_archive(comment: bytes) -> None:
             ),
             "application/vnd.iccprofile",
         ),
-        # Documents / Data
-        (b"%PDF-" + b"\x00" * 8, "application/pdf"),
-        (b"SQLite format 3\x00" + b"\x00" * 8, "application/x-sqlite3"),
-        (b"ARROW1" + b"\x00" * 8, "application/vnd.apache.arrow.file"),
-        (b"PAR1" + b"\x00" * 8, "application/vnd.apache.parquet"),
         (b"\x00asm" + b"\x00" * 8, "application/wasm"),
         (
             b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 16,
@@ -475,6 +475,16 @@ def test_detect_magic_bmp_text_false_positive(data: bytes) -> None:
     assert detect_magic(data) is None
 
 
+def test_detect_magic_dicom_needs_file_meta_element() -> None:
+    """A bare "DICM" at offset 128 is not a DICOM file.
+
+    A text file can hold those four letters there; a Part 10 file follows
+    them with an element of group 0002.
+    """
+    assert detect_magic(b"a" * 128 + b"DICM and then some text\n") is None
+    assert detect_magic(b"\x00" * 128 + b"DICM") is None
+
+
 @pytest.mark.parametrize(
     "data",
     [
@@ -485,16 +495,6 @@ def test_detect_magic_bmp_text_false_positive(data: bytes) -> None:
 def test_detect_magic_tzif_and_icc_text(data: bytes) -> None:
     """Text about the formats is text."""
     assert detect_magic(data) is None
-
-
-def test_detect_magic_dicom_needs_file_meta_element() -> None:
-    """A bare "DICM" at offset 128 is not a DICOM file.
-
-    A text file can hold those four letters there; a Part 10 file follows
-    them with an element of group 0002.
-    """
-    assert detect_magic(b"a" * 128 + b"DICM and then some text\n") is None
-    assert detect_magic(b"\x00" * 128 + b"DICM") is None
 
 
 @pytest.mark.parametrize(

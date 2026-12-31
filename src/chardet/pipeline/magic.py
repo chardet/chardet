@@ -202,18 +202,18 @@ _PCAPNG_BYTE_ORDERS: tuple[bytes, ...] = (b"\x4d\x3c\x2b\x1a", b"\x1a\x2b\x3c\x4
 _DICOM_OFFSET = 128
 _DICOM_SIGNATURE = b"DICM\x02\x00"
 
-# ICC color profiles have "acsp" at offset 36.  Text can have those letters
-# there too, so check the major version at offset 8: 2, 4 or 5 so far.
-_ICC_OFFSET = 36
-_ICC_SIGNATURE = b"acsp"
-_ICC_MAX_MAJOR_VERSION = 5
-
 # TAR archives have "ustar" at offset 257
 _TAR_OFFSET = 257
 _TAR_SIGNATURES: tuple[bytes, ...] = (b"ustar\x00", b"ustar ")
 _TAR_HEADER_SIZE = 512
 _TAR_CHECKSUM_OFFSET = 148
 _TAR_CHECKSUM_SIZE = 8
+
+# ICC color profiles have "acsp" at offset 36.  Text can have those letters
+# there too, so check the major version at offset 8: 2, 4 or 5 so far.
+_ICC_OFFSET = 36
+_ICC_SIGNATURE = b"acsp"
+_ICC_MAX_MAJOR_VERSION = 5
 
 # Signatures that are taken for a file name when a valid TAR header follows.
 # "MZ" has its own check, and no ordinary file name holds the newline in
@@ -632,17 +632,17 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         if tar_sig in _TAR_SIGNATURES:
             return _make_result("application/x-tar")
 
-    # DICOM — "DICM" after the 128-byte preamble.  A preamble that holds a
-    # TIFF header, so that image viewers can open the file, is a TIFF above.
-    if data.startswith(_DICOM_SIGNATURE, _DICOM_OFFSET):
-        return _make_result("application/dicom")
-
     # ICC profile — "acsp" at offset 36 and a known major version at offset 8
     if (
         data.startswith(_ICC_SIGNATURE, _ICC_OFFSET)
         and data[8] <= _ICC_MAX_MAJOR_VERSION
     ):
         return _make_result("application/vnd.iccprofile")
+
+    # DICOM — "DICM" after the 128-byte preamble.  A preamble that holds a
+    # TIFF header, so that image viewers can open the file, is a TIFF above.
+    if data.startswith(_DICOM_SIGNATURE, _DICOM_OFFSET):
+        return _make_result("application/dicom")
 
     # BMP — the signature alone matches text, so check the DIB header size.
     # It comes after TAR: a tar whose first member name is 15 bytes long and

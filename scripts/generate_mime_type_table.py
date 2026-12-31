@@ -134,12 +134,6 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
         "DICM at offset 128",
         "Documents & Data",
     ),
-    (b"TZif2" + b"\x00" * 15, "Magic (54 5a 69 66)", "Documents & Data"),
-    (
-        b"\x00" * 8 + b"\x04" + b"\x00" * 27 + b"acsp",
-        "acsp at offset 36, version at offset 8",
-        "Documents & Data",
-    ),
     (b"%PDF-" + b"\x00" * 8, "Magic (25 50 44 46)", "Documents & Data"),
     (
         b"SQLite format 3\x00" + b"\x00" * 8,
@@ -149,6 +143,12 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"ARROW1" + b"\x00" * 8, "Magic (41 52 52 4f 57 31)", "Documents & Data"),
     (b"PAR1" + b"\x00" * 8, "Magic (50 41 52 31)", "Documents & Data"),
     (b"glTF" + b"\x00" * 8, "Magic (67 6c 54 46)", "Documents & Data"),
+    (b"TZif2" + b"\x00" * 15, "Magic (54 5a 69 66)", "Documents & Data"),
+    (
+        b"\x00" * 8 + b"\x04" + b"\x00" * 27 + b"acsp",
+        "acsp at offset 36, version at offset 8",
+        "Documents & Data",
+    ),
     (b"\x00asm" + b"\x00" * 8, "Magic (00 61 73 6d)", "Documents & Data"),
     (
         b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
