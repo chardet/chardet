@@ -248,7 +248,7 @@ _BMP_DIB_HEADER_SIZES: frozenset[int] = frozenset(
 # the version as four digits ("0500" for 5.0).  Either way the first data
 # block follows, its code four uppercase letters or digits ("REND",
 # "GLOB").  The signature alone starts ordinary text about Blender, so
-# the whole header has to match, as file(1) checks it.
+# the whole header has to match.
 _BLENDER_SIGNATURE = b"BLENDER"
 
 # ZIP-based format detection — scan the first 4 KB for local file headers
