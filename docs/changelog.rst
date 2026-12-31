@@ -65,6 +65,11 @@ Unreleased
   the start of a TrueType font or icon.
   (`JING Huihao <https://github.com/Egbertjing>`_,
   `#510 <https://github.com/chardet/chardet/pull/510>`_)
+- Small pickles, PCX images, and other binary files with zero-filled fields
+  no longer come back as UTF-16 text.
+  (`menttii <https://github.com/menttii>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#536 <https://github.com/chardet/chardet/pull/536>`_)
 - Binary property lists, compiled gettext catalogs (``.mo``), static
   libraries, and ``.nib`` files no longer come back as text.  Their null
   bytes could pass for UTF-16.
@@ -183,6 +188,10 @@ Unreleased
   (`Nohin Tafsir Rafi <https://github.com/rafixbo>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#527 <https://github.com/chardet/chardet/pull/527>`_)
+- Blender files (``.blend``) are now ``application/x-blender`` instead of
+  ``application/octet-stream``.
+  (`Khanhduy203 <https://github.com/Khanhduy203>`_,
+  `#535 <https://github.com/chardet/chardet/pull/535>`_)
 - A ZIP with Python packages in a subfolder, like an AWS Lambda layer, no
   longer comes back as a wheel.
   (`Sangram More <https://github.com/metraflaxtech-png>`_,
@@ -195,6 +204,10 @@ Unreleased
   entry no longer come back as ``application/zip``.
   (`过冰客 <https://github.com/guobingke>`_,
   `#529 <https://github.com/chardet/chardet/pull/529>`_)
+- Android library archives (``.aar``) are now ``application/zip`` instead of
+  being reported as installable APKs.
+  (`Khanhduy203 <https://github.com/Khanhduy203>`_,
+  `#534 <https://github.com/chardet/chardet/pull/534>`_)
 - The first few bytes of an MP4, MOV, HEIC, or AVIF file are now enough
   to recognize it.  When the input ended inside the ``ftyp`` box, it could
   come back as UTF-16 text.
