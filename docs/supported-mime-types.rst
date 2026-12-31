@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **109 MIME types** across binary and text
+chardet identifies **110 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -96,6 +96,8 @@ identified them, or default to ``text/plain``.
      - Magic (37 7a bc af 27 1c)
    * - ``application/x-archive``
      - Magic (!<arch>)
+   * - ``application/x-blender``
+     - Magic (BLENDER, pointer size, byte order, version, block code)
    * - ``application/x-bplist``
      - Magic (bplist00)
    * - ``application/x-bzip2``
