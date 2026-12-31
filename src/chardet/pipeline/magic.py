@@ -85,6 +85,8 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
     (b"glTF", "model/gltf-binary"),
+    # Compiled time zone data, as in /usr/share/zoneinfo (RFC 9636)
+    (b"TZif", "application/tzif"),
     (b"\x00asm", "application/wasm"),
     # OLE2 compound file: .doc, .xls, .ppt, .msg, .msi
     (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/x-ole-storage"),
@@ -224,6 +226,12 @@ _TAR_SIGNATURES: tuple[bytes, ...] = (b"ustar\x00", b"ustar ")
 _TAR_HEADER_SIZE = 512
 _TAR_CHECKSUM_OFFSET = 148
 _TAR_CHECKSUM_SIZE = 8
+
+# ICC color profiles have "acsp" at offset 36.  Text can have those letters
+# there too, so check the major version at offset 8: 2, 4 or 5 so far.
+_ICC_OFFSET = 36
+_ICC_SIGNATURE = b"acsp"
+_ICC_MAX_MAJOR_VERSION = 5
 
 # Signatures that are taken for a file name when a valid TAR header follows.
 # "MZ" has its own check, and no ordinary file name holds the newline in
@@ -720,6 +728,13 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         tar_sig = data[_TAR_OFFSET : _TAR_OFFSET + 6]
         if tar_sig in _TAR_SIGNATURES:
             return _make_result("application/x-tar")
+
+    # ICC profile — "acsp" at offset 36 and a known major version at offset 8
+    if (
+        data.startswith(_ICC_SIGNATURE, _ICC_OFFSET)
+        and data[8] <= _ICC_MAX_MAJOR_VERSION
+    ):
+        return _make_result("application/vnd.iccprofile")
 
     # DICOM — "DICM" after the 128-byte preamble.  A preamble that holds a
     # TIFF header, so that image viewers can open the file, is a TIFF above.
