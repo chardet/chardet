@@ -1030,3 +1030,26 @@ def test_utf16_null_separated_strings_ending_in_two_nulls(encoding: str) -> None
     result = detect_utf1632_patterns(data)
     assert result is not None
     assert result.encoding == encoding
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be", "utf-32-le"])
+@pytest.mark.parametrize(
+    "line",
+    [
+        "12:00:01 INFO Service started on port 8080\r\n",
+        "Служба запущена на порту 8080\r\n",
+        "ひらがなとカタカナの文章です。\r\n",
+    ],
+)
+def test_gap_of_nulls_in_clean_text(line: str, encoding: str) -> None:
+    """A log that lost a block in a crash is still text."""
+    data = (line * 10 + "\0" * 30 + line * 10).encode(encoding)
+    assert chardet.detect(data)["encoding"] == encoding
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_gap_of_nulls_near_control_characters_is_binary(encoding: str) -> None:
+    """Compiled terminfo entries and firmware have gaps and control bytes."""
+    line = "ひらがなとカタカナの文章です。"
+    data = (line * 3 + "\0" * 4 + line + "\x02" + line).encode(encoding)
+    assert detect_utf1632_patterns(data) is None
