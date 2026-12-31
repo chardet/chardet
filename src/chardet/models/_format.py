@@ -294,7 +294,9 @@ def _idf_table(models: dict[str, dict[tuple[int, int], int]]) -> bytes:
             doc_freq[idx] += 1
     max_idf = math.log(num_models) if num_models > 1 else 1.0
     scale = 254.0 / max_idf if max_idf > 0 else 0.0
-    idf_table = bytearray(b"\x01" * 65536)
+    # Not b"\x01" * 65536: mypyc folds that into one 64 KiB string literal, and
+    # Visual Studio 2022 rejects it (error C2026).
+    idf_table = bytearray([1]) * 65536
     for idx in occupied:
         df = doc_freq[idx]
         idf_val = math.log(num_models / df)
