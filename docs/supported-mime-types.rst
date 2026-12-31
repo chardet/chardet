@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **100 MIME types** across binary and text
+chardet identifies **114 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -26,6 +26,8 @@ identified them, or default to ``text/plain``.
      - Default for unknown binary
    * - ``application/pdf``
      - Magic (25 50 44 46)
+   * - ``application/tzif``
+     - Magic (54 5a 69 66)
    * - ``application/vnd.android.dex``
      - Magic (64 65 78 0a)
    * - ``application/vnd.android.package-archive``
@@ -38,15 +40,31 @@ identified them, or default to ``text/plain``.
      - Magic (!<arch>, first member debian-binary)
    * - ``application/vnd.hdfgroup.hdf5``
      - Magic (89 48 44 46)
+   * - ``application/vnd.iccprofile``
+     - acsp at offset 36, version at offset 8
    * - ``application/vnd.microsoft.portable-executable``
      - Magic (4d 5a)
    * - ``application/vnd.ms-asf``
      - Magic (30 26 b2 75 8e 66 cf 11)
    * - ``application/vnd.ms-cab-compressed``
      - Magic (4d 53 43 46)
+   * - ``application/vnd.oasis.opendocument.base``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.chart``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.chart-template``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.formula``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.formula-template``
+     - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.graphics``
      - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.graphics-template``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.image``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.image-template``
      - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.presentation``
      - ZIP mimetype entry
@@ -58,7 +76,13 @@ identified them, or default to ``text/plain``.
      - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.text``
      - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.text-master``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.text-master-template``
+     - ZIP mimetype entry
    * - ``application/vnd.oasis.opendocument.text-template``
+     - ZIP mimetype entry
+   * - ``application/vnd.oasis.opendocument.text-web``
      - ZIP mimetype entry
    * - ``application/vnd.openxmlformats-officedocument.presentationml.presentation``
      - ZIP entry (ppt/)
@@ -92,6 +116,10 @@ identified them, or default to ``text/plain``.
      - Magic (04 22 4d 18)
    * - ``application/x-mach-binary``
      - Magic (fe ed fa ce/cf)
+   * - ``application/x-matlab-data``
+     - MATLAB header text and version at offset 124
+   * - ``application/x-msaccess``
+     - Magic (00 01 00 00, Standard Jet DB or Standard ACE DB)
    * - ``application/x-nib``
      - Magic (NIBArchive)
    * - ``application/x-numpy-data``
