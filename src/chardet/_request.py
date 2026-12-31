@@ -46,30 +46,20 @@ def _warn_deprecated_chunk_size(chunk_size: int, stacklevel: int = 3) -> None:
 
 
 def _validate_encoding_era(encoding_era: EncodingEra) -> EncodingEra:
-    """Return *encoding_era* as an :class:`EncodingEra`, or raise ValueError.
+    """Return the known eras in *encoding_era*, or raise ValueError if none.
 
-    A plain ``int`` naming known eras is accepted (``EncodingEra`` is an
-    ``IntFlag``, so callers may hold the mask as a number) and normalized.
-    Anything else -- a bool, a non-integer, zero, or bits outside
-    :attr:`EncodingEra.ALL` -- selects no candidate era at all.  Left
-    unchecked, zero silently returned ``encoding=None`` at confidence 0.0,
-    bypassing even the ``no_match_encoding`` sentinel, unknown bits were
-    quietly ignored, and a string surfaced as a ``TypeError`` about ``&``
-    deep inside candidate filtering, naming neither the value nor the
-    option.
+    An era that selects nothing, such as ``EncodingEra(0)``, leaves no
+    candidates, so every input came back as ``None``.  A plain ``int`` works
+    as a mask.  Bits outside :attr:`EncodingEra.ALL` are dropped, not
+    rejected: on Python 3.10, ``~EncodingEra.DOS`` is a negative number that
+    has all of them set.
     """
-    if (
-        isinstance(encoding_era, bool)
-        or not isinstance(encoding_era, int)
-        or encoding_era == 0
-        or int(encoding_era) & ~int(EncodingEra.ALL)
-    ):
-        msg = (
-            "encoding_era must be a non-empty combination of EncodingEra "
-            f"members, not {encoding_era!r}"
-        )
-        raise ValueError(msg)
-    return EncodingEra(encoding_era)
+    if isinstance(encoding_era, int):
+        known = int(encoding_era) & int(EncodingEra.ALL)
+        if known:
+            return EncodingEra(known)
+    msg = f"encoding_era must select at least one EncodingEra, not {encoding_era!r}"
+    raise ValueError(msg)
 
 
 def _validate_max_bytes(max_bytes: int) -> None:

@@ -76,7 +76,7 @@ def test_resolve_rejects_bad_max_bytes(max_bytes: float):
 
 @pytest.mark.parametrize(
     "encoding_era",
-    [0, EncodingEra(0), 64, EncodingEra(999), True, 1.5, "modern", None],
+    [0, EncodingEra(0), 64, 1.5, "modern", None],
 )
 def test_resolve_rejects_bad_encoding_era(encoding_era: object):
     """An era selecting no known era is a caller error, not a silent no-match.
@@ -90,11 +90,21 @@ def test_resolve_rejects_bad_encoding_era(encoding_era: object):
         DetectionRequest.resolve(encoding_era=encoding_era)  # ty: ignore[invalid-argument-type]
 
 
-def test_resolve_normalizes_a_plain_int_encoding_era():
-    request = DetectionRequest.resolve(
-        encoding_era=int(EncodingEra.MODERN_WEB | EncodingEra.DOS)  # ty: ignore[invalid-argument-type]
-    )
-    assert request.encoding_era is EncodingEra.MODERN_WEB | EncodingEra.DOS
+@pytest.mark.parametrize(
+    ("encoding_era", "expected"),
+    [
+        (17, EncodingEra.MODERN_WEB | EncodingEra.DOS),
+        (~EncodingEra.DOS, EncodingEra.ALL & ~EncodingEra.DOS),
+        (~16, EncodingEra.ALL & ~EncodingEra.DOS),
+        (-1, EncodingEra.ALL),
+        (0xFF, EncodingEra.ALL),
+    ],
+)
+def test_resolve_keeps_the_known_eras(encoding_era: int, expected: EncodingEra):
+    """A mask can be a plain int or an inverted era, negative on Python 3.10."""
+    request = DetectionRequest.resolve(encoding_era=encoding_era)  # ty: ignore[invalid-argument-type]
+    assert request.encoding_era == expected
+    assert isinstance(request.encoding_era, EncodingEra)
 
 
 @pytest.mark.parametrize(
