@@ -27,6 +27,10 @@ order:
    when fewer than three quarters of the code units carry a null and the
    data is null-separated printable ASCII, or valid UTF-8 with at least
    one multi-byte character, the pattern is rejected.
+   A decoding with two null characters in a row before its end is rejected
+   too if they come within the first 8 characters, or if it also holds
+   control characters: that is a zero-filled binary field, as in the header
+   of a pickle.
    A small image or archive can have the same null pattern, so data that
    starts with one of the signatures in step 4 is reported as that file
    type instead.
