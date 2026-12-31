@@ -337,6 +337,71 @@ def test_detect_magic_cafebabe_macho_fat() -> None:
     assert result.mime_type == "application/x-mach-binary"
 
 
+@pytest.mark.parametrize(
+    ("header", "frame_length"),
+    [
+        # MPEG-1 Layer III, 128 kbit/s, 44.1 kHz: 144 * 128000 // 44100
+        (bytes.fromhex("fffb90c4"), 417),
+        # The same with the padding bit set, so one byte longer
+        (bytes.fromhex("fffb92c4"), 418),
+        # MPEG-2 Layer III, 64 kbit/s, 22.05 kHz: 72 * 64000 // 22050
+        (bytes.fromhex("fff380c4"), 208),
+        # MPEG-2.5 Layer III, 32 kbit/s, 11.025 kHz: 72 * 32000 // 11025
+        (bytes.fromhex("ffe340c4"), 208),
+    ],
+)
+def test_detect_magic_mp3_without_id3(header: bytes, frame_length: int) -> None:
+    """An MP3 with no ID3 tag starts straight at its first frame."""
+    frame = header + b"\x00" * (frame_length - len(header))
+    result = detect_magic(frame + frame)
+    assert result is not None
+    assert result.mime_type == "audio/mpeg"
+    # A window cut off inside the first frame is taken on the header.
+    result = detect_magic(frame[:100])
+    assert result is not None
+    assert result.mime_type == "audio/mpeg"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        # Too short for a frame header
+        bytes.fromhex("fffb90"),
+        # No second frame where the first frame's length puts it
+        bytes.fromhex("fffb90c4") + b"\x00" * 600,
+        # A second frame at a different sample rate (48 kHz)
+        bytes.fromhex("fffb90c4") + b"\x00" * 413 + bytes.fromhex("fffb94c4"),
+        # Reserved version, Layer II, and an AAC (ADTS) header, whose
+        # layer bits are always zero
+        bytes.fromhex("ffeb90c4") + b"\x00" * 600,
+        bytes.fromhex("fff490c4") + b"\x00" * 600,
+        bytes.fromhex("fff15040") + b"\x00" * 600,
+        # Free-format and forbidden bitrates, a reserved sample rate,
+        # and a reserved emphasis
+        bytes.fromhex("fffb00c4") + b"\x00" * 600,
+        bytes.fromhex("fffbf0c4") + b"\x00" * 600,
+        bytes.fromhex("fffb9cc4") + b"\x00" * 600,
+        bytes.fromhex("fffb90c6") + b"\x00" * 600,
+    ],
+)
+def test_detect_magic_mp3_rejects_other_data(data: bytes) -> None:
+    assert detect_magic(data) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "является обычным текстом на русском языке. Это простой текст.",
+        "явка обязательна",
+    ],
+)
+def test_russian_text_that_reads_as_an_mp3_frame(text: str) -> None:
+    """The first letters of these are a valid frame header in Windows-1251."""
+    result = chardet.detect(text.encode("cp1251"))
+    assert result["encoding"] == "Windows-1251"
+    assert result["mime_type"] == "text/plain"
+
+
 @pytest.mark.parametrize(("signature", "mime_type"), _MAGIC_NUMBERS)
 def test_every_signature_in_the_table_is_found(
     signature: bytes, mime_type: str
