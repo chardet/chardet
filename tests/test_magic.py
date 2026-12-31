@@ -728,7 +728,10 @@ def _portable_executable() -> bytes:
 def _jar() -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("META-INF/MANIFEST.MF", bytes(600))
+        # ZipInfo's date is always 1980.  Given only a name, writestr() uses the
+        # current time, which ends up in the test's name, and pytest-xdist stops
+        # when its workers disagree about that.
+        archive.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"), bytes(600))
     return buffer.getvalue()
 
 
