@@ -161,6 +161,14 @@ def test_empty_zip_archive(comment: bytes) -> None:
         # Documents / Data
         (b"%PDF-" + b"\x00" * 8, "application/pdf"),
         (b"SQLite format 3\x00" + b"\x00" * 8, "application/x-sqlite3"),
+        (
+            b"\x00\x01\x00\x00Standard Jet DB\x00\x01\x00\x00\x00" + b"\x00" * 8,
+            "application/x-msaccess",
+        ),
+        (
+            b"\x00\x01\x00\x00Standard ACE DB\x00\x01\x00\x00\x02" + b"\x00" * 8,
+            "application/x-msaccess",
+        ),
         (b"ARROW1" + b"\x00" * 8, "application/vnd.apache.arrow.file"),
         (b"PAR1" + b"\x00" * 8, "application/vnd.apache.parquet"),
         (b"\x00asm" + b"\x00" * 8, "application/wasm"),
@@ -214,6 +222,14 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.confidence == 1.0
     assert result.language is None
     assert result.mime_type == expected_mime
+
+
+@pytest.mark.parametrize("engine", [b"Standard Jet DB", b"Standard ACE DB"])
+def test_detect_access_database_is_not_a_font(engine: bytes) -> None:
+    data = b"\x00\x01\x00\x00" + engine + b"\x00\x01\x00\x00\x00" + bytes(512)
+    result = chardet.detect(data)
+    assert result["mime_type"] == "application/x-msaccess"
+    assert result["encoding"] is None
 
 
 def test_detect_magic_matroska_doctype() -> None:

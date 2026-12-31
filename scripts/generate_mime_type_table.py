@@ -140,6 +140,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
         "Magic (53 51 4c 69 74 65)",
         "Documents & Data",
     ),
+    (
+        b"\x00\x01\x00\x00Standard Jet DB\x00\x01\x00\x00\x00" + b"\x00" * 8,
+        "Magic (00 01 00 00, Standard Jet DB or Standard ACE DB)",
+        "Documents & Data",
+    ),
     (b"ARROW1" + b"\x00" * 8, "Magic (41 52 52 4f 57 31)", "Documents & Data"),
     (b"PAR1" + b"\x00" * 8, "Magic (50 41 52 31)", "Documents & Data"),
     (b"glTF" + b"\x00" * 8, "Magic (67 6c 54 46)", "Documents & Data"),
