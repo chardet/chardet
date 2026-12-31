@@ -329,6 +329,20 @@ def test_detect_magic_mp3_rejects_other_data(data: bytes) -> None:
     assert detect_magic(data) is None
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "является обычным текстом на русском языке. Это простой текст.",
+        "явка обязательна",
+    ],
+)
+def test_russian_text_that_reads_as_an_mp3_frame(text: str) -> None:
+    """The first letters of these are a valid frame header in Windows-1251."""
+    result = chardet.detect(text.encode("cp1251"))
+    assert result["encoding"] == "Windows-1251"
+    assert result["mime_type"] == "text/plain"
+
+
 @pytest.mark.parametrize(("signature", "mime_type"), _MAGIC_NUMBERS)
 def test_every_signature_in_the_table_is_found(
     signature: bytes, mime_type: str

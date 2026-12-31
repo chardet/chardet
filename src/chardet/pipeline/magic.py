@@ -496,8 +496,12 @@ def _mp3_frame(data: bytes, offset: int) -> tuple[int, int, int] | None:
     return length, version, sample_rate_index
 
 
-def _is_mp3(data: bytes) -> bool:
+def _is_mp3(data: bytes, non_text_ascii: bytes) -> bool:
     """Return whether *data* starts with MP3 frames.
+
+    Text can look like a frame header: the Russian for "is" starts with
+    ``ff e2 eb ff`` in Windows-1251.  A frame has control bytes near its
+    start and text does not.
 
     One header is only four bytes, and other binary data can hold those
     by chance, so when the window reaches past the first frame, a second
@@ -506,7 +510,7 @@ def _is_mp3(data: bytes) -> bool:
     just after it, has nothing more to check and is taken on the header.
     """
     first = _mp3_frame(data, 0)
-    if first is None:
+    if first is None or not _has_binary_header(data, non_text_ascii):
         return False
     length, version, sample_rate_index = first
     if len(data) < length + 4:
@@ -686,8 +690,8 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
                 return None
             return _make_result(mime)
 
-# MP3 frames, for a file with no ID3 tag to match above
-    if _is_mp3(data):
+    # MP3 frames, for a file with no ID3 tag to match above
+    if data[0] == 0xFF and _is_mp3(data, non_text_ascii):
         return _make_result("audio/mpeg")
 
     # TAR archive — "ustar" at offset 257
