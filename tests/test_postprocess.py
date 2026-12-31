@@ -543,6 +543,13 @@ def test_high_byte_evidence_is_false_when_the_winning_model_knows_none():
     assert postprocess._has_high_byte_evidence(b"gr\x81n", "cp850", "de") is True
 
 
+def test_high_byte_evidence_after_a_long_ascii_start():
+    """The evidence is looked for in the bytes that were scored."""
+    text = "Grüne Äpfel, süße Öle, größere Übung, déjà vu".encode("cp850")
+    data = b"a" * 16384 + text
+    assert postprocess._has_high_byte_evidence(data, "cp850", "de") is True
+
+
 def test_prevalent_dead_heat_arbitrates_a_top_with_evidence():
     """Weight on one high-byte bigram does not put the top beyond the prior.
 

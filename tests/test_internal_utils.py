@@ -9,7 +9,33 @@ from chardet._utils import (
     dangling_tail_with_ascii_prefix,
     decodes_completely,
     decodes_without_error,
+    scoring_window,
 )
+
+
+def test_scoring_window_is_the_start():
+    """Data that is short, or not ASCII at the start, is read from the start."""
+    assert scoring_window(b"a\xe9" * 40, 100) == b"a\xe9" * 40
+    assert scoring_window(b"\xe9" + b"a" * 200, 100) == b"\xe9" + b"a" * 99
+    assert scoring_window(b"a" * 100 + b"b" * 100, 100) == b"a" * 100
+
+
+def test_scoring_window_needs_varied_late_text():
+    """The window moves for eight different non-ASCII bytes, not for many equal ones."""
+    start = b"a" * 100
+    seven = bytes(range(0xE0, 0xE7))
+    assert scoring_window(start + seven * 9, 100) == start
+    assert scoring_window(start + seven + b"\xe7", 100) == seven + b"\xe7"
+
+
+def test_scoring_window_shortens_long_ascii_runs():
+    """Runs of up to 64 ASCII bytes stay whole; longer ones keep their ends."""
+    text = bytes(range(0xE0, 0xE8))
+    run = bytes(range(65))
+    late = text + run[:64] + text + run + text
+    expected = text + run[:64] + text + run[:32] + run[33:] + text
+    assert scoring_window(b"a" * 500 + late, 500) == expected
+    assert scoring_window(b"a" * 100 + late, 100) == expected[:100]
 
 
 def test_decodes_without_error_unknown_codec_is_false():
