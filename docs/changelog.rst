@@ -40,6 +40,14 @@ Unreleased
   (`baimo <https://github.com/baimocn>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#501 <https://github.com/chardet/chardet/pull/501>`_)
+- Colored terminal output that starts with ``ID3``, ``MZ``, or another short
+  file signature is no longer mistaken for that kind of file.
+  (`daTuzzo <https://github.com/daTuzzo>`_,
+  `#531 <https://github.com/chardet/chardet/pull/531>`_)
+- Manual pages saved to a file, and other text that uses backspaces for bold
+  or underline, are text again instead of ``application/octet-stream``.
+  (`Himavanth Karpurapu <https://github.com/himavanthkar>`_,
+  `#533 <https://github.com/chardet/chardet/pull/533>`_)
 - Small gzip files no longer come back as UTF-16 text.  Their null bytes
   could pass for UTF-16, as ``hello world`` compressed with ``gzip`` did.
   (`Mark Colley <https://github.com/M-Colley>`_,
@@ -90,6 +98,11 @@ Unreleased
   (`baimo <https://github.com/baimocn>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#520 <https://github.com/chardet/chardet/pull/520>`_)
+- ``UniversalDetector.feed()`` now says it expected a bytes-like object when
+  given an int, a string, or ``None``.
+  (`baimo <https://github.com/baimocn>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#532 <https://github.com/chardet/chardet/pull/532>`_)
 - ``no_match_encoding="shift_jis"`` now comes back as ``SHIFT_JIS`` when
   nothing fits, instead of ``shift_jis_2004``.  The same goes for
   ``euc-jp``, ``big5``, and ``iso-2022-jp``.
@@ -100,6 +113,10 @@ Unreleased
   would split a syllable such as 똠.
   (`waya <https://github.com/wycoding>`_,
   `#525 <https://github.com/chardet/chardet/pull/525>`_)
+- Short Japanese text written mostly in kana, like ありがとうございます, no
+  longer comes back as EBCDIC or a DOS code page.
+  (`moon <https://github.com/gunU01>`_,
+  `#530 <https://github.com/chardet/chardet/pull/530>`_)
 - ASCII text with form feeds or vertical tabs is ``ascii`` again.  A plain
   text RFC, with a form feed at each page break, came back as
   ``Windows-1252`` at very low confidence.
@@ -174,6 +191,10 @@ Unreleased
   ``application/zip``.
   (`Sangram More <https://github.com/metraflaxtech-png>`_,
   `#523 <https://github.com/chardet/chardet/pull/523>`_)
+- OpenDocument and EPUB files with a ZIP64 header on their ``mimetype``
+  entry no longer come back as ``application/zip``.
+  (`过冰客 <https://github.com/guobingke>`_,
+  `#529 <https://github.com/chardet/chardet/pull/529>`_)
 - The first few bytes of an MP4, MOV, HEIC, or AVIF file are now enough
   to recognize it.  When the input ended inside the ``ftyp`` box, it could
   come back as UTF-16 text.

@@ -5,7 +5,11 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from chardet._request import _DEFAULT_CHUNK_SIZE, DetectionRequest
-from chardet._utils import DEFAULT_MAX_BYTES, MINIMUM_THRESHOLD
+from chardet._utils import (
+    DEFAULT_MAX_BYTES,
+    MINIMUM_THRESHOLD,
+    validate_bytes_like,
+)
 from chardet._version import __version__
 from chardet.detector import UniversalDetector
 from chardet.enums import EncodingEra, LanguageFilter
@@ -32,11 +36,9 @@ def _as_bytes(byte_str: bytes | bytearray, max_bytes: int) -> bytes:
     tells the pipeline that the input went on past the cap.  Subclasses are
     copied whole, since they can define their own ``__bytes__``.
 
-    An ``int`` is an error: ``bytes(123)`` would make up 123 null bytes.
+    Non-bytes input is rejected by :func:`validate_bytes_like`.
     """
-    if isinstance(byte_str, int):
-        msg = f"expected a bytes-like object, not {type(byte_str).__name__}"
-        raise TypeError(msg)
+    validate_bytes_like(byte_str)
     if type(byte_str) is bytearray:
         # A slice, not a memoryview: while a view is open, another thread
         # that appends to the caller's buffer gets a BufferError.
