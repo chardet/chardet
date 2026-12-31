@@ -308,6 +308,8 @@ def test_detect_magic_mp3_without_id3(header: bytes, frame_length: int) -> None:
 @pytest.mark.parametrize(
     "data",
     [
+        # Too short for a frame header
+        bytes.fromhex("fffb90"),
         # No second frame where the first frame's length puts it
         bytes.fromhex("fffb90c4") + b"\x00" * 600,
         # A second frame at a different sample rate (48 kHz)
