@@ -147,10 +147,10 @@ Key types:
 - ``BigramProfile`` (``models/__init__.py``) — pre-computed bigram
   frequencies
 
-Model format: ``src/chardet/models/models.bin`` is the v2 dense
-zlib-compressed format (magic ``CMD2``): a header of model keys and L2
-norms, then one 65,536-byte table per model indexed by
-``(b1 << 8) | b2``, decompressed one table at a time. ``rowmax.bin``
+Model format: ``src/chardet/models/models.bin`` is the v3 dense
+zlib-compressed format (magic ``CMD3``): a header of model keys, L2 norms,
+and packed sizes, then one 65,536-byte table per model indexed by
+``(b1 << 8) | b2``, each its own zlib stream, decompressed on first use. ``rowmax.bin``
 (``CRM1``, row maxima for scoring bounds), ``langnorm.bin`` (``CLN1``,
 norms for the language tiers' weighted scoring), and ``idf.bin`` are
 written with it and digest-locked to it; ``confusion.bin`` holds the

@@ -24,6 +24,7 @@ from chardet.models._format import (
     parse_models_bin,
     parse_rowmax_bin,
     rowmax_from_table,
+    unpack_table,
 )
 from chardet.registry import REGISTRY, lookup_encoding
 
@@ -141,9 +142,55 @@ for _enc in REGISTRY.values():
         _SINGLE_LANG_MAP[_enc.name] = _enc.languages[0]
 
 
+class _ModelStore:
+    """The contents of models.bin, each table decompressed on first use.
+
+    All tables together take 22 MiB.  Detecting UTF-8 only needs the
+    ``utf-8`` ones, to name the language.
+
+    Everything that refers to a table is kept here, so when threads race to
+    load the models, the stores that lose are freed with their tables.
+    """
+
+    def __init__(self, packed: dict[str, bytes], norms: dict[str, float]) -> None:
+        self.packed = packed
+        self.norms = norms
+        self.tables: dict[str, bytes] = {}
+        self.packed_index = _build_enc_index(packed)
+        self.variants: dict[str, list[tuple[str | None, bytes, str]]] = {}
+        self.index: dict[str, list[tuple[str | None, bytes, str]]] | None = None
+
+    def get_table(self, key: str) -> bytes:
+        """Return the 65536-byte table of one model."""
+        table = self.tables.get(key)
+        if table is None:
+            # Of two threads that unpack the same table, both keep the first.
+            table = self.tables.setdefault(key, unpack_table(self.packed[key]))
+        return table
+
+    def get_variants(self, encoding: str) -> list[tuple[str | None, bytes, str]] | None:
+        """Return ``[(lang, model, model_key), ...]`` for one encoding."""
+        variants = self.variants.get(encoding)
+        if variants is None and encoding in self.packed_index:
+            variants = [
+                (lang, self.get_table(key), key)
+                for lang, _, key in self.packed_index[encoding]
+            ]
+            self.variants[encoding] = variants
+        return variants
+
+    def get_index(self) -> dict[str, list[tuple[str | None, bytes, str]]]:
+        """Return the variants of every encoding, which needs all tables."""
+        index = self.index
+        if index is None:
+            index = _build_enc_index({key: self.get_table(key) for key in self.packed})
+            self.index = index
+        return index
+
+
 @functools.cache
-def _load_models_data() -> tuple[dict[str, bytes], dict[str, float]]:
-    """Load and parse models.bin, returning (models, norms).
+def _load_models_data() -> _ModelStore:
+    """Load and parse models.bin.
 
     Cached: only reads from disk on first call.
     """
@@ -157,9 +204,10 @@ def _load_models_data() -> tuple[dict[str, bytes], dict[str, float]]:
             RuntimeWarning,
             stacklevel=2,
         )
-        return {}, {}
+        return _ModelStore({}, {})
 
-    return parse_models_bin(data)
+    packed, norms = parse_models_bin(data)
+    return _ModelStore(packed, norms)
 
 
 def load_models() -> dict[str, bytes]:
@@ -170,7 +218,8 @@ def load_models() -> dict[str, bytes]:
 
     :returns: A dict mapping model key strings to 65536-byte lookup tables.
     """
-    return _load_models_data()[0]
+    store = _load_models_data()
+    return {key: store.get_table(key) for key in store.packed}
 
 
 def _build_enc_index(
@@ -196,10 +245,9 @@ def _build_enc_index(
     return index
 
 
-@functools.cache
 def get_enc_index() -> dict[str, list[tuple[str | None, bytes, str]]]:
     """Return a pre-grouped index mapping encoding name -> [(lang, model, model_key), ...]."""
-    return _build_enc_index(load_models())
+    return _load_models_data().get_index()
 
 
 def infer_language(encoding: str) -> str | None:
@@ -218,12 +266,12 @@ def has_model_variants(encoding: str) -> bool:
     :param encoding: The canonical encoding name.
     :returns: ``True`` if bigram models exist for this encoding.
     """
-    return encoding in get_enc_index()
+    return encoding in _load_models_data().packed_index
 
 
 def _get_model_norms() -> dict[str, float]:
     """Return cached L2 norms for all models, keyed by model key string."""
-    return _load_models_data()[1]
+    return _load_models_data().norms
 
 
 @functools.cache
@@ -246,7 +294,7 @@ def get_rowmax() -> dict[str, bytes]:
     the *current* ``models.bin`` byte-for-byte is rejected and the tables
     are derived from the models directly (slower, but always correct).
     """
-    models = load_models()
+    packed = _load_models_data().packed
     files = importlib.resources.files("chardet.models")
     try:
         data = files.joinpath("rowmax.bin").read_bytes()
@@ -256,18 +304,18 @@ def get_rowmax() -> dict[str, bytes]:
     except (FileNotFoundError, OSError):
         data = b""
         models_digest = b""
-    # models preserves models.bin header order, matching rowmax.bin.
-    tables = parse_rowmax_bin(data, models_digest, list(models))
+    # packed preserves models.bin header order, matching rowmax.bin.
+    tables = parse_rowmax_bin(data, models_digest, list(packed))
     if tables is not None:
         return tables
-    if models:
+    if packed:
         warnings.warn(
             "chardet rowmax.bin is missing or does not match models.bin; "
             "deriving row maxima from the models (slower startup)",
             RuntimeWarning,
             stacklevel=2,
         )
-    return {key: rowmax_from_table(table) for key, table in models.items()}
+    return {key: rowmax_from_table(table) for key, table in load_models().items()}
 
 
 @functools.cache
@@ -285,7 +333,7 @@ def get_language_norms() -> dict[str, float]:
     fallback derives the norms from the tables directly, which is correct
     but costs a pass over every model.
     """
-    models = load_models()
+    packed = _load_models_data().packed
     files = importlib.resources.files("chardet.models")
     try:
         data = files.joinpath("langnorm.bin").read_bytes()
@@ -295,10 +343,10 @@ def get_language_norms() -> dict[str, float]:
     except (FileNotFoundError, OSError):
         data = b""
         models_digest = b""
-    norms = parse_langnorm_bin(data, models_digest, list(models))
+    norms = parse_langnorm_bin(data, models_digest, list(packed))
     if norms is not None:
         return norms
-    if models:
+    if packed:
         warnings.warn(
             "chardet langnorm.bin is missing or does not match models.bin; "
             "deriving language norms from the models (slower startup)",
@@ -306,7 +354,9 @@ def get_language_norms() -> dict[str, float]:
             stacklevel=2,
         )
     idf = get_idf_weights()
-    return {key: langnorm_from_table(table, idf) for key, table in models.items()}
+    return {
+        key: langnorm_from_table(table, idf) for key, table in load_models().items()
+    }
 
 
 #: The root-IDF scale table carries this factor so its entries fill a byte:
@@ -860,8 +910,7 @@ def score_best_language(
     if not data and profile is None:
         return 0.0, None
 
-    index = get_enc_index()
-    variants = index.get(encoding)
+    variants = _load_models_data().get_variants(encoding)
     if variants is None:
         return 0.0, None
 

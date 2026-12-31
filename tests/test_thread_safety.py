@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import threading
 
 import pytest
@@ -94,7 +95,6 @@ def test_cold_cache_concurrent_init():
     try:
         # Clear all caches to cold state.
         _models._load_models_data.cache_clear()
-        _models.get_enc_index.cache_clear()
         _confusion._modelled_languages.cache_clear()
         _confusion.load_confusion_data.cache_clear()
         _registry.lookup_encoding.cache_clear()
@@ -102,10 +102,14 @@ def test_cold_cache_concurrent_init():
 
         errors = _run_concurrent_detect(n_workers=6, iterations=5)
         assert not errors, "Cold-cache race violations:\n" + "\n".join(errors[:10])
+
+        # Threads that lost the race must not leave their tables in memory.
+        gc.collect()
+        stores = [o for o in gc.get_objects() if isinstance(o, _models._ModelStore)]
+        assert stores == [_models._load_models_data()]
     finally:
         # Clear and let caches re-populate naturally on next use.
         _models._load_models_data.cache_clear()
-        _models.get_enc_index.cache_clear()
         _confusion._modelled_languages.cache_clear()
         _confusion.load_confusion_data.cache_clear()
         _registry.lookup_encoding.cache_clear()
