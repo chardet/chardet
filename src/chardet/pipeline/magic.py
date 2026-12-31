@@ -433,6 +433,7 @@ def _classify_zip(data: bytes) -> str:
     scan = data[:_ZIP_SCAN_LIMIT]
     offset = 0
     android_kinds: set[str] = set()
+    jar_seen = False
     while True:
         idx = scan.find(_ZIP_SIGNATURE, offset)
         if idx == -1 or len(scan) < idx + 30:
@@ -445,13 +446,14 @@ def _classify_zip(data: bytes) -> str:
         name = scan[name_start : name_start + name_len]
         flags = int.from_bytes(scan[idx + 6 : idx + 8], "little")
         # Android markers may appear in any order, so the manifest
-        # verdict waits for the whole scan.  Once a manifest is seen no
-        # other subtype may claim the archive either, since a signed APK
-        # also holds META-INF/MANIFEST.MF.
+        # verdict waits for the whole scan.  A signed APK can also have
+        # a JAR manifest, before or after any Android markers.
         kind = _android_entry_kind(name)
         if kind is not None:
             android_kinds.add(kind)
-        elif "manifest" not in android_kinds:
+        elif name == b"META-INF/MANIFEST.MF":
+            jar_seen = True
+        elif "manifest" not in android_kinds and not jar_seen:
             # Check filename prefixes
             for prefix, mime in _ZIP_FILENAME_PREFIXES:
                 if name.startswith(prefix):
@@ -466,7 +468,7 @@ def _classify_zip(data: bytes) -> str:
             if separator and directory.endswith(b".dist-info"):
                 return "application/x-wheel+zip"
         # EPUB and OpenDocument store an uncompressed "mimetype" entry.
-        if name == b"mimetype" and "manifest" not in android_kinds:
+        if name == b"mimetype" and "manifest" not in android_kinds and not jar_seen:
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len
@@ -507,6 +509,8 @@ def _classify_zip(data: bytes) -> str:
                 break
             content_size = zip64_size
         offset = extra_end + content_size
+    if jar_seen and "manifest" not in android_kinds:
+        return "application/java-archive"
     return _android_package_mime(android_kinds)
 
 

@@ -695,18 +695,27 @@ class TestZipSubtypeDetection:
         assert result is not None
         assert result.mime_type == "application/vnd.android.package-archive"
 
-    def test_signed_apk_is_not_a_jar(self) -> None:
-        """A signed APK also holds META-INF/MANIFEST.MF; it stays an APK."""
-        data = (
-            _make_zip_local_entry(b"AndroidManifest.xml", b"\x00" * 20)
-            + _make_zip_local_entry(b"classes.dex", b"dex\n035\x00" + b"\x00" * 20)
-            + _make_zip_local_entry(
-                b"META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\r\n"
-            )
-        )
-        result = detect_magic(data)
-        assert result is not None
-        assert result.mime_type == "application/vnd.android.package-archive"
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            ["AndroidManifest.xml", "classes.dex", "META-INF/MANIFEST.MF"],
+            ["META-INF/MANIFEST.MF", "AndroidManifest.xml", "classes.dex"],
+            ["classes.dex", "META-INF/MANIFEST.MF", "AndroidManifest.xml"],
+        ],
+    )
+    def test_signed_apk_is_not_a_jar(self, entries: list[str]) -> None:
+        """A signed APK stays an APK regardless of its JAR manifest's order."""
+        content = {
+            "AndroidManifest.xml": b"\x00" * 20,
+            "classes.dex": b"dex\n035\x00" + b"\x00" * 20,
+            "META-INF/MANIFEST.MF": b"Manifest-Version: 1.0\r\n",
+        }
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for name in entries:
+                archive.writestr(name, content[name])
+        result = chardet.detect(buffer.getvalue())
+        assert result["mime_type"] == "application/vnd.android.package-archive"
 
     @pytest.mark.parametrize(
         "entries",
