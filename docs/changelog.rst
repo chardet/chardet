@@ -163,6 +163,11 @@ Unreleased
   have their own MIME types instead of ``application/zip``.
   (`过冰客 <https://github.com/guobingke>`_,
   `#518 <https://github.com/chardet/chardet/pull/518>`_)
+- The remaining OpenDocument types, such as charts, formulas, and databases,
+  now have their own MIME types instead of ``application/zip``.
+  (`过冰客 <https://github.com/guobingke>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#537 <https://github.com/chardet/chardet/pull/537>`_)
 - OpenDocument and EPUB files written to a pipe no longer come back as
   ``application/zip``.
   (`404rez <https://github.com/404rez>`_,
@@ -192,6 +197,24 @@ Unreleased
   ``application/octet-stream``.
   (`Khanhduy203 <https://github.com/Khanhduy203>`_,
   `#535 <https://github.com/chardet/chardet/pull/535>`_)
+- MATLAB files (``.mat``) are now ``application/x-matlab-data``.  Many used
+  to come back as UTF-16 text.
+  (`FranciscoDanielMunguiaZertuche <https://github.com/FranciscoDanielMunguiaZertuche>`_,
+  `#539 <https://github.com/chardet/chardet/pull/539>`_)
+- Compiled time zone files are now ``application/tzif``, and ICC color
+  profiles are ``application/vnd.iccprofile``.
+  (`FranciscoDanielMunguiaZertuche <https://github.com/FranciscoDanielMunguiaZertuche>`_,
+  `#540 <https://github.com/chardet/chardet/pull/540>`_)
+- Microsoft Access databases are now ``application/x-msaccess`` instead of
+  ``font/ttf``.
+  (`Ahmed Maknoun <https://github.com/ahmedmaknoun-web>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#538 <https://github.com/chardet/chardet/pull/538>`_)
+- MP3 files without an ID3 tag are now ``audio/mpeg``.  They used to come back
+  as ``application/octet-stream``, or sometimes as UTF-16 text.
+  (`Saifullah Fayyaz <https://github.com/SaifullahFayyaz12300>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#541 <https://github.com/chardet/chardet/pull/541>`_)
 - A ZIP with Python packages in a subfolder, like an AWS Lambda layer, no
   longer comes back as a wheel.
   (`Sangram More <https://github.com/metraflaxtech-png>`_,
@@ -237,6 +260,11 @@ Unreleased
   reported by `Marcel Telka <https://github.com/mtelka>`_,
   `#490 <https://github.com/chardet/chardet/issues/490>`_,
   `#493 <https://github.com/chardet/chardet/pull/493>`_)
+- Compiled builds work with Visual Studio 2022 again.  The PyPI wheels were
+  not affected.
+  (`Jakov Smolić <https://github.com/jsmolic>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#544 <https://github.com/chardet/chardet/pull/544>`_)
 
 7.8.0 (2026-12-23)
 ------------------
