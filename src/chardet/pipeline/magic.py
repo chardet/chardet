@@ -80,8 +80,8 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # the TrueType sfnt version, 00 01 00 00, so the engine string at
     # offset 4 has to be part of the signature -- and these entries have
     # to precede the font entry below, or a database reads as a font.
-    (b"\x00\x01\x00\x00Standard Jet DB", "application/vnd.ms-access"),
-    (b"\x00\x01\x00\x00Standard ACE DB", "application/vnd.ms-access"),
+    (b"\x00\x01\x00\x00Standard Jet DB", "application/x-msaccess"),
+    (b"\x00\x01\x00\x00Standard ACE DB", "application/x-msaccess"),
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
     (b"glTF", "model/gltf-binary"),
