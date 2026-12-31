@@ -695,6 +695,63 @@ class TestZipSubtypeDetection:
         assert result is not None
         assert result.mime_type == "application/vnd.android.package-archive"
 
+    def test_signed_apk_is_not_a_jar(self) -> None:
+        """A signed APK also holds META-INF/MANIFEST.MF; it stays an APK."""
+        data = (
+            _make_zip_local_entry(b"AndroidManifest.xml", b"\x00" * 20)
+            + _make_zip_local_entry(b"classes.dex", b"dex\n035\x00" + b"\x00" * 20)
+            + _make_zip_local_entry(
+                b"META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\r\n"
+            )
+        )
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/vnd.android.package-archive"
+
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            # The layout the Android Gradle plugin writes: the manifest
+            # first, then the library markers.
+            [b"AndroidManifest.xml", b"R.txt", b"classes.jar"],
+            [b"R.txt", b"AndroidManifest.xml", b"classes.jar"],
+            [b"classes.jar", b"AndroidManifest.xml"],
+            # R.txt alone in the window: a library archive whose
+            # classes.jar starts past the scan limit looks like this.
+            [b"AndroidManifest.xml", b"R.txt"],
+            [
+                b"AndroidManifest.xml",
+                b"META-INF/com/android/build/gradle/aar-metadata.properties",
+            ],
+        ],
+    )
+    def test_aar_is_not_an_apk(self, entries: list[bytes]) -> None:
+        """An Android library archive (.aar) is not an installable APK.
+
+        It holds the same root AndroidManifest.xml, so the manifest alone
+        cannot name the package type; classes.jar and the AAR metadata
+        entry only occur in the library layout.
+        """
+        data = b"".join(_make_zip_local_entry(name, b"\x00" * 20) for name in entries)
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/zip"
+
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            [b"AndroidManifest.xml", b"R.txt", b"classes.dex"],
+            [b"R.txt", b"AndroidManifest.xml", b"resources.arsc"],
+            [b"AndroidManifest.xml", b"R.txt", b"classes2.dex"],
+        ],
+    )
+    def test_apk_with_root_r_txt_stays_an_apk(self, entries: list[bytes]) -> None:
+        """An APK can carry a root R.txt; its dex/resources decide."""
+        data = b"".join(_make_zip_local_entry(name, b"\x00" * 20) for name in entries)
+        result = detect_magic(data)
+        assert result is not None
+        assert result.mime_type == "application/vnd.android.package-archive"
+
     # --- EPUB ---
 
     def test_epub_detected(self) -> None:
