@@ -18,6 +18,9 @@ from chardet.pipeline.utf8 import scan_utf8
 # How many bytes to sample for pattern analysis
 _SAMPLE_SIZE = 4096
 
+# A gap this close to the start of decoded text is a field in a binary header
+_HEADER_CHARS = 8
+
 # Minimum bytes needed for reliable pattern detection
 _MIN_BYTES_UTF32 = 16  # 4 full code units
 _MIN_BYTES_UTF16 = 10  # 5 full code units
@@ -359,15 +362,39 @@ def _has_many_controls(text: str) -> bool:
     sample = text[:500]
     controls = 0
     for c in sample:
-        category = unicodedata.category(c)
-        if category[0] == "C" and category != "Cf" and c not in "\n\r\t":
+        if _is_control(c):
             controls += 1
     return controls > 0.1 * len(sample)
+
+
+def _is_control(c: str) -> bool:
+    """Return True for a control or unassigned character, as counted above."""
+    category = unicodedata.category(c)
+    return category[0] == "C" and category != "Cf" and c not in "\n\r\t"
+
+
+def _has_zero_filled_field(text: str) -> bool:
+    """Return True if *text* has a run of nulls that belongs to a binary file.
+
+    Text can use single nulls as separators and end in several.  Two in a row
+    before the end are a zero-filled field if they come within the first few
+    characters, as in the header of a pickle or a PCX image, or if there are
+    control characters around them.  In clean text they can be a gap, such as
+    a log that lost a block in a crash.
+    """
+    head, _, rest = text.rstrip("\0").partition("\0\0")
+    if not rest:
+        return False
+    if len(head) < _HEADER_CHARS:
+        return True
+    return any(c != "\0" and _is_control(c) for c in head + rest)
 
 
 def _looks_like_text(text: str) -> bool:
     """Quick check: is decoded text mostly printable characters."""
     if not text:
+        return False
+    if _has_zero_filled_field(text):
         return False
     sample = text[:500]
     printable = sum(1 for c in sample if c.isprintable() or c in "\n\r\t")
