@@ -24,6 +24,8 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"MM\x00\x2b", "image/tiff"),
     (b"II\x2b\x00", "image/tiff"),
     (b"8BPS", "image/vnd.adobe.photoshop"),
+    # DirectDraw Surface: "DDS " followed by the 124-byte DDS_HEADER size.
+    (b"DDS \x7c\x00\x00\x00", "image/vnd.ms-dds"),
     # OpenEXR: the magic number, then the version byte, always 2
     (b"\x76\x2f\x31\x01\x02", "image/x-exr"),
     (b"qoif", "image/qoi"),

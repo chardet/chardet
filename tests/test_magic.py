@@ -260,6 +260,19 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.mime_type == expected_mime
 
 
+def test_detect_dds() -> None:
+    # First 16 bytes of a 64-by-64 RGB texture written by Pillow.
+    data = b"DDS " + struct.pack("<3I", 124, 0x100F, 64)
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "image/vnd.ms-dds"
+
+
+def test_dds_needs_the_header_size() -> None:
+    assert detect_magic(b"DDS | DirectDraw Surface") is None
+    assert detect_magic(b"DDS " + struct.pack("<I", 120)) is None
+
+
 @pytest.mark.parametrize("version", [1, 2, 5])
 def test_detect_classic_netcdf(version: int) -> None:
     # First 16 bytes of an empty file written by netCDF-C.
