@@ -141,7 +141,11 @@ for _entry in _MAGIC_NUMBERS:
 # a null or other control byte in the fixed header fields right after the
 # signature, so one of these counts only when the first _TEXT_GATE_BYTES
 # of the window hold such a byte.  Otherwise the stage gives no answer and
-# the later stages decide.
+# the later stages decide.  The longer printable signatures ("GIF89a",
+# "%PDF-", "ARROW1", "bplist00", "!<arch>\n") can start a text file too --
+# a document about the format -- so _header_contradicts_signature checks
+# the fixed header field each of those formats puts after its signature,
+# the way the BMP, pcap and Cabinet entries already carry theirs.
 _TEXT_PLAUSIBLE_PREFIXES: frozenset[bytes] = frozenset(
     prefix
     for prefix, _mime in _MAGIC_NUMBERS
@@ -707,6 +711,66 @@ def _has_binary_header(data: bytes, non_text_ascii: bytes) -> bool:
     )
 
 
+def _header_contradicts_signature(
+    prefix: bytes, data: bytes, non_text_ascii: bytes
+) -> bool:
+    """Return whether the bytes after a printable signature rule it out.
+
+    Asked only for the printable signatures longer than the text gate
+    covers.  Each of these formats puts a fixed field right after its
+    signature, and a text file that merely starts with the signature as a
+    word puts ordinary text there instead.  A window too short to hold
+    the field, or one holding binary bytes where the field belongs, does
+    not contradict the signature: a truncated prefix of a real file must
+    keep its answer.
+    """
+    if prefix in (b"GIF87a", b"GIF89a"):
+        # The 7-byte logical screen descriptor follows the header, then
+        # the global color table when its flag is set, then a block
+        # introducer: image descriptor, extension or trailer.
+        if len(data) < 13:
+            return False
+        offset = 13
+        if data[10] & 0x80:
+            offset += 3 * (2 ** ((data[10] & 0x07) + 1))
+        return len(data) > offset and data[offset] not in (0x00, 0x21, 0x2C, 0x3B)
+    if prefix == b"%PDF-":
+        # A real PDF names its version next, like "1.7".  Binary bytes
+        # there are not text, so only a printable non-version rules it out.
+        version = data[5:8]
+        return (
+            len(version) == 3
+            and not version.translate(None, ASCII_TEXT_BYTES)
+            and not (
+                version[0:1].isdigit()
+                and version[1:2] == b"."
+                and version[2:3].isdigit()
+            )
+        )
+    if prefix == b"ARROW1":
+        # The magic is padded with two null bytes to an 8-byte boundary
+        # before the first encapsulated message.
+        return len(data) >= 8 and data[6:8] != b"\x00\x00"
+    if prefix == b"bplist00":
+        # The object table follows the header; its markers, lengths and
+        # offsets put a control or high byte in the first bytes, as the
+        # short-signature text gate expects of a binary header.
+        return count_deleted(data[:_TEXT_GATE_BYTES], non_text_ascii) == 0 and not any(
+            byte >= 0x80 for byte in data[:_TEXT_GATE_BYTES]
+        )
+    if prefix.startswith(b"!<arch>\n"):
+        # The first member header is 60 bytes of ASCII fields ending in
+        # "`\n" at bytes 66-67.  A shorter window cannot contradict it,
+        # and neither can binary bytes there.
+        ending = data[66:68]
+        return (
+            len(ending) == 2
+            and ending != b"`\n"
+            and not ending.translate(None, ASCII_TEXT_BYTES)
+        )
+    return False
+
+
 def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     """Check *data* for known binary file magic numbers."""
     if not data:
@@ -803,6 +867,8 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
                 data, non_text_ascii
             ):
                 return None
+            if _header_contradicts_signature(prefix, data, non_text_ascii):
+                continue
             return _make_result(mime)
 
     # MP3 frames, for a file with no ID3 tag to match above

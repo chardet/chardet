@@ -481,6 +481,54 @@ def test_short_signature_with_other_controls(suffix: bytes) -> None:
     assert result.mime_type == "audio/mpeg"
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"GIF89a is the header of an animated image.\n",
+        b"GIF87a came before GIF89a.\n",
+        b"%PDF-hello, this document is about PDF headers.\n",
+        b"ARROW1 is the magic string of an Arrow file.\n",
+        b"bplist00 opens a binary property list.\n",
+        b"!<arch>\n is how an ar archive starts, explained at some length"
+        b" in this document.\n",
+    ],
+)
+def test_detect_magic_long_signature_on_text_rejected(data: bytes) -> None:
+    """A longer printable signature is a word when the header field after
+    it holds text instead of the field the format puts there."""
+    assert detect_magic(data) is None
+    assert chardet.detect(data)["mime_type"] == "text/plain"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected_mime"),
+    [
+        # Header, logical screen descriptor, trailer
+        (b"GIF89a\x01\x00\x01\x00\x00\x00\x00;", "image/gif"),
+        # Header, descriptor with a 2-color global color table, trailer
+        (b"GIF87a\x01\x00\x01\x00\x80\x00\x00" + b"\x00" * 6 + b";", "image/gif"),
+        (b"%PDF-1.7\n1 0 obj\n(Hello)\nendobj\n%%EOF\n", "application/pdf"),
+        (
+            b"ARROW1\x00\x00\xff\xff\xff\xff\x08\x00\x00\x00",
+            "application/vnd.apache.arrow.file",
+        ),
+        (
+            b"!<arch>\nfile.txt/       0           0     0     100644  "
+            b"4         `\ndata",
+            "application/x-archive",
+        ),
+    ],
+)
+def test_detect_magic_long_signature_real_header_kept(
+    data: bytes, expected_mime: str
+) -> None:
+    """The fixed header field each format puts after its signature keeps
+    the binary answer for a real header."""
+    result = detect_magic(data)
+    assert result is not None
+    assert result.mime_type == expected_mime
+
+
 _CONTROL_BYTES = [b"\x00", b"\x0b", b"\x0c", b"\x1b", b"\x7f"]
 
 
