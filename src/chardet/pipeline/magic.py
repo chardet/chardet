@@ -711,6 +711,13 @@ def _has_binary_header(data: bytes, non_text_ascii: bytes) -> bool:
     )
 
 
+def _is_all_printable(window: bytes, non_text_ascii: bytes) -> bool:
+    """Return whether *window* holds no control or high byte."""
+    return count_deleted(window, non_text_ascii) == 0 and not any(
+        byte >= 0x80 for byte in window
+    )
+
+
 def _header_contradicts_signature(
     prefix: bytes, data: bytes, non_text_ascii: bytes
 ) -> bool:
@@ -748,16 +755,21 @@ def _header_contradicts_signature(
             )
         )
     if prefix == b"ARROW1":
-        # The magic is padded with two null bytes to an 8-byte boundary
-        # before the first encapsulated message.
-        return len(data) >= 8 and data[6:8] != b"\x00\x00"
+        # Two padding bytes follow the magic, then the first encapsulated
+        # message.  The padding may hold any value, so its bytes alone
+        # cannot rule the signature out; the message framing after it
+        # (continuation marker and length) is binary, though, so a long
+        # all-printable run is text that starts with the word instead.
+        return len(data) >= 16 and _is_all_printable(data[:_TEXT_GATE_BYTES], non_text_ascii)
     if prefix == b"bplist00":
         # The object table follows the header; its markers, lengths and
         # offsets put a control or high byte in the first bytes, as the
-        # short-signature text gate expects of a binary header.
-        return count_deleted(data[:_TEXT_GATE_BYTES], non_text_ascii) == 0 and not any(
-            byte >= 0x80 for byte in data[:_TEXT_GATE_BYTES]
-        )
+        # short-signature text gate expects of a binary header.  The one
+        # long printable run a real file can start with is a short ASCII
+        # string object: header, marker and at most 14 characters, 23
+        # bytes before the offset table.  A shorter all-printable window
+        # may be that file truncated, so it does not contradict.
+        return len(data) >= 24 and _is_all_printable(data[:_TEXT_GATE_BYTES], non_text_ascii)
     if prefix.startswith(b"!<arch>\n"):
         # The first member header is 60 bytes of ASCII fields ending in
         # "`\n" at bytes 66-67.  A shorter window cannot contradict it,

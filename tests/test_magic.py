@@ -1299,3 +1299,20 @@ def test_utf16_text_starting_with_gzip_magic_stays_text() -> None:
     result = chardet.detect(text.encode("utf-16-le"))
     assert result["mime_type"] == "text/plain"
     assert result["encoding"] == "utf-16-le"
+
+
+def test_detect_magic_truncated_bplist_prefix_kept() -> None:
+    """A window cut inside the first object keeps the bplist answer."""
+    data = plistlib.dumps("hello", fmt=plistlib.FMT_BINARY)
+    for max_bytes in (8, 10):
+        assert chardet.detect(data, max_bytes=max_bytes)["mime_type"] == (
+            "application/x-bplist"
+        )
+
+
+def test_detect_magic_arrow_nonzero_padding_kept() -> None:
+    """Arrow padding bytes may hold any value, not only nulls."""
+    data = b"ARROW1\x01\x02\xff\xff\xff\xff\x08\x00\x00\x00"
+    result = detect_magic(data)
+    assert result is not None
+    assert result.mime_type == "application/vnd.apache.arrow.file"
