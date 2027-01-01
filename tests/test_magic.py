@@ -488,7 +488,9 @@ def test_short_signature_with_other_controls(suffix: bytes) -> None:
         b"GIF87a came before GIF89a.\n",
         b"%PDF-hello, this document is about PDF headers.\n",
         b"ARROW1 is the magic string of an Arrow file.\n",
+        "ARROW1 is the magic \u2014 see the Arrow docs for details.".encode(),
         b"bplist00 opens a binary property list.\n",
+        "bplist00 is the header of Apple\u2019s binary property list.".encode(),
         b"!<arch>\n is how an ar archive starts, explained at some length"
         b" in this document.\n",
     ],
@@ -1305,6 +1307,14 @@ def test_detect_magic_truncated_bplist_prefix_kept() -> None:
     """A window cut inside the first object keeps the bplist answer."""
     data = plistlib.dumps("hello", fmt=plistlib.FMT_BINARY)
     for max_bytes in (8, 10):
+        assert chardet.detect(data, max_bytes=max_bytes)["mime_type"] == (
+            "application/x-bplist"
+        )
+    # A UTF-16 string object whose code units are printable bytes reads
+    # as ASCII well past the header; a window cut inside it is still a
+    # truncated bplist, not prose.
+    data = plistlib.dumps("\u4f60\u597d" * 7, fmt=plistlib.FMT_BINARY)
+    for max_bytes in (24, 37):
         assert chardet.detect(data, max_bytes=max_bytes)["mime_type"] == (
             "application/x-bplist"
         )

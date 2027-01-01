@@ -711,11 +711,38 @@ def _has_binary_header(data: bytes, non_text_ascii: bytes) -> bool:
     )
 
 
-def _is_all_printable(window: bytes, non_text_ascii: bytes) -> bool:
-    """Return whether *window* holds no control or high byte."""
-    return count_deleted(window, non_text_ascii) == 0 and not any(
-        byte >= 0x80 for byte in window
-    )
+def _is_text_window(window: bytes, non_text_ascii: bytes) -> bool:
+    """Return whether *window* reads as text: no controls, valid UTF-8.
+
+    A multi-byte character cut off by the end of the window is still
+    text, so an incomplete final sequence does not rule it out.  Binary
+    framing such as Arrow's continuation marker (FF FF FF FF) is not
+    valid UTF-8, so a real header never reads as text this way, while
+    prose with an accented letter or a dash does.
+    """
+    if count_deleted(window, non_text_ascii):
+        return False
+    i = 0
+    while i < len(window):
+        byte = window[i]
+        if byte < 0x80:
+            i += 1
+            continue
+        if 0xC2 <= byte <= 0xDF:
+            width = 2
+        elif 0xE0 <= byte <= 0xEF:
+            width = 3
+        elif 0xF0 <= byte <= 0xF4:
+            width = 4
+        else:
+            return False
+        for j in range(1, width):
+            if i + j >= len(window):
+                return True  # truncated final character
+            if not 0x80 <= window[i + j] <= 0xBF:
+                return False
+        i += width
+    return True
 
 
 def _header_contradicts_signature(
@@ -759,17 +786,33 @@ def _header_contradicts_signature(
         # message.  The padding may hold any value, so its bytes alone
         # cannot rule the signature out; the message framing after it
         # (continuation marker and length) is binary, though, so a long
-        # all-printable run is text that starts with the word instead.
-        return len(data) >= 16 and _is_all_printable(data[:_TEXT_GATE_BYTES], non_text_ascii)
+        # text-like run is text that starts with the word instead.
+        return len(data) >= 16 and _is_text_window(
+            data[:_TEXT_GATE_BYTES], non_text_ascii
+        )
     if prefix == b"bplist00":
         # The object table follows the header; its markers, lengths and
         # offsets put a control or high byte in the first bytes, as the
         # short-signature text gate expects of a binary header.  The one
-        # long printable run a real file can start with is a short ASCII
-        # string object: header, marker and at most 14 characters, 23
-        # bytes before the offset table.  A shorter all-printable window
-        # may be that file truncated, so it does not contradict.
-        return len(data) >= 24 and _is_all_printable(data[:_TEXT_GATE_BYTES], non_text_ascii)
+        # long text-like run a real file can start with is a short string
+        # object: an ASCII (0x5) or UTF-16 (0x6) marker whose low nibble
+        # is the character count, at most 14, then the characters -- a
+        # UTF-16 string whose code units happen to be printable bytes
+        # reads as ASCII for up to 37 bytes.  A window cut inside that
+        # object may be a real file truncated, so it does not contradict;
+        # a longer text window, or one whose ninth byte is no string
+        # marker, is prose that starts with the word instead.  A length
+        # nibble of 0xF means an extended length follows, whose integer
+        # marker is a control byte, so such a file never reads as text.
+        if len(data) < 24 or not _is_text_window(
+            data[:_TEXT_GATE_BYTES], non_text_ascii
+        ):
+            return False
+        marker = data[8]
+        if marker >> 4 in (0x5, 0x6) and marker & 0x0F < 0x0F:
+            object_end = 9 + (marker & 0x0F) * (2 if marker >> 4 == 0x6 else 1)
+            return len(data) > object_end
+        return True
     if prefix.startswith(b"!<arch>\n"):
         # The first member header is 60 bytes of ASCII fields ending in
         # "`\n" at bytes 66-67.  A shorter window cannot contradict it,
