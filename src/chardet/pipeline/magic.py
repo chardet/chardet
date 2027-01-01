@@ -5,7 +5,7 @@ this module is compiled with mypyc, which does not support PEP 563 string
 annotations.
 """
 
-from chardet._utils import count_deleted, decodes_without_error
+from chardet._utils import count_deleted
 from chardet.pipeline import ASCII_TEXT_BYTES, HIGH_BYTES, DetectionResult
 from chardet.pipeline.ascii import ansi_sequence_spans
 
@@ -141,11 +141,7 @@ for _entry in _MAGIC_NUMBERS:
 # a null or other control byte in the fixed header fields right after the
 # signature, so one of these counts only when the first _TEXT_GATE_BYTES
 # of the window hold such a byte.  Otherwise the stage gives no answer and
-# the later stages decide.  The longer printable signatures ("GIF89a",
-# "%PDF-", "ARROW1", "bplist00", "!<arch>\n") can start a text file too --
-# a document about the format -- so _header_contradicts_signature checks
-# the fixed header field each of those formats puts after its signature,
-# the way the BMP, pcap and Cabinet entries already carry theirs.
+# the later stages decide.
 _TEXT_PLAUSIBLE_PREFIXES: frozenset[bytes] = frozenset(
     prefix
     for prefix, _mime in _MAGIC_NUMBERS
@@ -170,6 +166,18 @@ _NON_ESCAPE_BINARY_ASCII: bytes = _NON_TEXT_ASCII.translate(None, b"\x0e\x0f\x1b
 # it happens to be printable.  Reading no further keeps the check
 # constant-time and lets text with a later form feed or null through.
 _TEXT_GATE_BYTES = 64
+
+# Longer signatures that can be the first word of a text about the format.
+# Real files have a control byte in the same place: in the image size or the
+# aspect ratio (GIF), the length of the first message (Arrow), and the object
+# references, string lengths or trailer (property list).
+_TEXT_PLAUSIBLE_WORDS: frozenset[bytes] = frozenset(
+    (b"GIF87a", b"GIF89a", b"ARROW1", b"bplist00")
+)
+# A shorter window may end before that byte, so it keeps the signature.
+_MIN_WORD_WINDOW = 16
+# Where the first member's header ends in an ar archive, with "`\n".
+_AR_HEADER_END = 66
 
 # Signatures whose bytes are also the first characters of plausible UTF-16
 # or UTF-32 text.  Every other signature would need the text to open with a
@@ -711,106 +719,18 @@ def _has_binary_header(data: bytes, non_text_ascii: bytes) -> bool:
     )
 
 
-def _is_text_window(window: bytes, non_text_ascii: bytes) -> bool:
-    """Return whether *window* reads as text: no controls, valid UTF-8.
-
-    A multi-byte character cut off by the end of the window is still
-    text, so an incomplete final sequence does not rule it out.  Binary
-    framing such as Arrow's continuation marker (FF FF FF FF) is not
-    valid UTF-8, so a real header never reads as text this way, while
-    prose with an accented letter or a dash does.
-
-    Validity is the strict incremental decoder's verdict
-    (:func:`chardet._utils.decodes_without_error`, ``final=False`` plus
-    its deferred-tail check), not a hand-rolled scan: a scan that only
-    checks lead and continuation ranges lets surrogate encodings
-    (``ED A0 80``) and overlong forms (``E0 80 80``) through as text,
-    dropping a signature the bytes after it never contradicted.
-    """
-    if count_deleted(window, non_text_ascii):
-        return False
-    return decodes_without_error(window, "utf-8")
-
-
-def _header_contradicts_signature(
-    prefix: bytes, data: bytes, non_text_ascii: bytes
-) -> bool:
-    """Return whether the bytes after a printable signature rule it out.
-
-    Asked only for the printable signatures longer than the text gate
-    covers.  Each of these formats puts a fixed field right after its
-    signature, and a text file that merely starts with the signature as a
-    word puts ordinary text there instead.  A window too short to hold
-    the field, or one holding binary bytes where the field belongs, does
-    not contradict the signature: a truncated prefix of a real file must
-    keep its answer.
-    """
-    if prefix in (b"GIF87a", b"GIF89a"):
-        # The 7-byte logical screen descriptor follows the header, then
-        # the global color table when its flag is set, then a block
-        # introducer: image descriptor, extension or trailer.
-        if len(data) < 13:
-            return False
-        offset = 13
-        if data[10] & 0x80:
-            offset += 3 * (2 ** ((data[10] & 0x07) + 1))
-        return len(data) > offset and data[offset] not in (0x00, 0x21, 0x2C, 0x3B)
+def _is_word_in_text(prefix: bytes, data: bytes, non_text_ascii: bytes) -> bool:
+    """Return whether text follows a printable signature longer than four bytes."""
     if prefix == b"%PDF-":
-        # A real PDF names its version next, like "1.7".  Binary bytes
-        # there are not text, so only a printable non-version rules it out.
-        version = data[5:8]
-        return (
-            len(version) == 3
-            and not version.translate(None, ASCII_TEXT_BYTES)
-            and not (
-                version[0:1].isdigit()
-                and version[1:2] == b"."
-                and version[2:3].isdigit()
-            )
-        )
-    if prefix == b"ARROW1":
-        # Two padding bytes follow the magic, then the first encapsulated
-        # message.  The padding may hold any value, so its bytes alone
-        # cannot rule the signature out; the message framing after it
-        # (continuation marker and length) is binary, though, so a long
-        # text-like run is text that starts with the word instead.
-        return len(data) >= 16 and _is_text_window(
-            data[:_TEXT_GATE_BYTES], non_text_ascii
-        )
-    if prefix == b"bplist00":
-        # The object table follows the header; its markers, lengths and
-        # offsets put a control or high byte in the first bytes, as the
-        # short-signature text gate expects of a binary header.  The one
-        # long text-like run a real file can start with is a short string
-        # object: an ASCII (0x5) or UTF-16 (0x6) marker whose low nibble
-        # is the character count, at most 14, then the characters -- a
-        # UTF-16 string whose code units happen to be printable bytes
-        # reads as ASCII for up to 37 bytes.  A window cut inside that
-        # object may be a real file truncated, so it does not contradict;
-        # a longer text window, or one whose ninth byte is no string
-        # marker, is prose that starts with the word instead.  A length
-        # nibble of 0xF means an extended length follows, whose integer
-        # marker is a control byte, so such a file never reads as text.
-        if len(data) < 24 or not _is_text_window(
-            data[:_TEXT_GATE_BYTES], non_text_ascii
-        ):
+        # A PDF has its version here.  Some are damaged, but none is a word.
+        return data[5:6].isalpha()
+    if prefix == b"!<arch>\n":
+        # The header is text in real archives too, but has a fixed end.
+        if data[_AR_HEADER_END : _AR_HEADER_END + 1] in (b"", b"`"):
             return False
-        marker = data[8]
-        if marker >> 4 in (0x5, 0x6) and marker & 0x0F < 0x0F:
-            object_end = 9 + (marker & 0x0F) * (2 if marker >> 4 == 0x6 else 1)
-            return len(data) > object_end
-        return True
-    if prefix.startswith(b"!<arch>\n"):
-        # The first member header is 60 bytes of ASCII fields ending in
-        # "`\n" at bytes 66-67.  A shorter window cannot contradict it,
-        # and neither can binary bytes there.
-        ending = data[66:68]
-        return (
-            len(ending) == 2
-            and ending != b"`\n"
-            and not ending.translate(None, ASCII_TEXT_BYTES)
-        )
-    return False
+    elif prefix not in _TEXT_PLAUSIBLE_WORDS or len(data) < _MIN_WORD_WINDOW:
+        return False
+    return not _has_binary_header(data, non_text_ascii)
 
 
 def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
@@ -909,8 +829,8 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
                 data, non_text_ascii
             ):
                 return None
-            if _header_contradicts_signature(prefix, data, non_text_ascii):
-                continue
+            if _is_word_in_text(prefix, data, non_text_ascii):
+                return None
             return _make_result(mime)
 
     # MP3 frames, for a file with no ID3 tag to match above
