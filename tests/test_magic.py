@@ -1326,3 +1326,53 @@ def test_detect_magic_arrow_nonzero_padding_kept() -> None:
     result = detect_magic(data)
     assert result is not None
     assert result.mime_type == "application/vnd.apache.arrow.file"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected_mime"),
+    [
+        # A surrogate encoding is not valid UTF-8, so the bytes after
+        # the signature do not read as text and cannot rule it out.
+        (
+            b"ARROW1 " + b"\xed\xa0\x80 text example padding here",
+            "application/vnd.apache.arrow.file",
+        ),
+        # Neither is an overlong form.
+        (
+            b"ARROW1 " + b"\xe0\x80\x80 text example padding here",
+            "application/vnd.apache.arrow.file",
+        ),
+        (
+            b"bplist00" + b" \xed\xa0\x80 text example padding here more",
+            "application/x-bplist",
+        ),
+        (
+            b"bplist00" + b" \xe0\x80\x80 text example padding here more",
+            "application/x-bplist",
+        ),
+        # Split by the end of the gate window, the deferred tail of a
+        # surrogate or overlong sequence can never complete validly.
+        (
+            b"ARROW1 " + b"a" * 55 + b"\xed\xa0\x80 text example",
+            "application/vnd.apache.arrow.file",
+        ),
+        (
+            b"ARROW1 " + b"a" * 55 + b"\xe0\x80\x80 text example",
+            "application/vnd.apache.arrow.file",
+        ),
+    ],
+)
+def test_detect_magic_invalid_utf8_after_signature_kept(
+    data: bytes, expected_mime: str
+) -> None:
+    """Invalid UTF-8 after a printable signature is binary, not prose."""
+    result = detect_magic(data)
+    assert result is not None
+    assert result.mime_type == expected_mime
+
+
+def test_detect_magic_truncated_utf8_char_in_gate_still_text() -> None:
+    """A valid character cut off by the gate window still reads as text."""
+    data = b"ARROW1 " + b"a" * 55 + "\u2014".encode() + b" more prose here.\n"
+    assert detect_magic(data) is None
+    assert chardet.detect(data)["mime_type"] == "text/plain"

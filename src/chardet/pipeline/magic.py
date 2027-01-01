@@ -5,7 +5,7 @@ this module is compiled with mypyc, which does not support PEP 563 string
 annotations.
 """
 
-from chardet._utils import count_deleted
+from chardet._utils import count_deleted, decodes_without_error
 from chardet.pipeline import ASCII_TEXT_BYTES, HIGH_BYTES, DetectionResult
 from chardet.pipeline.ascii import ansi_sequence_spans
 
@@ -719,30 +719,17 @@ def _is_text_window(window: bytes, non_text_ascii: bytes) -> bool:
     framing such as Arrow's continuation marker (FF FF FF FF) is not
     valid UTF-8, so a real header never reads as text this way, while
     prose with an accented letter or a dash does.
+
+    Validity is the strict incremental decoder's verdict
+    (:func:`chardet._utils.decodes_without_error`, ``final=False`` plus
+    its deferred-tail check), not a hand-rolled scan: a scan that only
+    checks lead and continuation ranges lets surrogate encodings
+    (``ED A0 80``) and overlong forms (``E0 80 80``) through as text,
+    dropping a signature the bytes after it never contradicted.
     """
     if count_deleted(window, non_text_ascii):
         return False
-    i = 0
-    while i < len(window):
-        byte = window[i]
-        if byte < 0x80:
-            i += 1
-            continue
-        if 0xC2 <= byte <= 0xDF:
-            width = 2
-        elif 0xE0 <= byte <= 0xEF:
-            width = 3
-        elif 0xF0 <= byte <= 0xF4:
-            width = 4
-        else:
-            return False
-        for j in range(1, width):
-            if i + j >= len(window):
-                return True  # truncated final character
-            if not 0x80 <= window[i + j] <= 0xBF:
-                return False
-        i += width
-    return True
+    return decodes_without_error(window, "utf-8")
 
 
 def _header_contradicts_signature(
