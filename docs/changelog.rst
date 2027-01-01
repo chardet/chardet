@@ -124,6 +124,11 @@ Unreleased
   (`baimo <https://github.com/baimocn>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#532 <https://github.com/chardet/chardet/pull/532>`_)
+- ``UniversalDetector`` now stops at ``max_bytes`` for buffers with items
+  wider than one byte, like a 16-bit array.  It used to count items instead
+  of bytes, so it kept too much.
+  (`Salaheddine Naslouby <https://github.com/naslouby-salahe>`_,
+  `#548 <https://github.com/chardet/chardet/pull/548>`_)
 - ``no_match_encoding="shift_jis"`` now comes back as ``SHIFT_JIS`` when
   nothing fits, instead of ``shift_jis_2004``.  The same goes for
   ``euc-jp``, ``big5``, and ``iso-2022-jp``.
@@ -235,6 +240,11 @@ Unreleased
   ``application/octet-stream``.
   (`XuJian <https://github.com/xujiantop-crypto>`_,
   `#552 <https://github.com/chardet/chardet/pull/552>`_)
+- DirectDraw Surface textures (``.dds``) are now ``image/vnd.ms-dds``.  They
+  used to come back as ``application/octet-stream``, or sometimes as text.
+  (`bishoe01 <https://github.com/bishoe01>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#553 <https://github.com/chardet/chardet/pull/553>`_)
 - Microsoft Access databases are now ``application/x-msaccess`` instead of
   ``font/ttf``.
   (`Ahmed Maknoun <https://github.com/ahmedmaknoun-web>`_;
