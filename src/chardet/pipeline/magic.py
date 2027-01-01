@@ -222,6 +222,7 @@ _JPEG2000_BRANDS: dict[bytes, str] = {
 # also require BITPIX at the start of the second 80-byte header card.
 _FITS_SIGNATURE = b"SIMPLE  =                    T"
 _FITS_CARD_SIZE = 80
+_FITS_CARD_BYTES = bytes(range(32, 127))
 
 # pcapng opens with four line-ending bytes, which text can do too.  The
 # byte-order mark at offset 8 settles it.
@@ -831,8 +832,12 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         brand = data[_JPEG2000_BRAND_OFFSET : _JPEG2000_BRAND_OFFSET + 4]
         return _make_result(_JPEG2000_BRANDS.get(brand, "image/jp2"))
 
-    if data.startswith(_FITS_SIGNATURE) and data.startswith(
-        b"BITPIX  = ", _FITS_CARD_SIZE
+    # Text dumps can put BITPIX at the right offset too, but a FITS card
+    # contains only printable ASCII, with no line ending between cards.
+    if (
+        data.startswith(_FITS_SIGNATURE)
+        and data.startswith(b"BITPIX  = ", _FITS_CARD_SIZE)
+        and not data[:_FITS_CARD_SIZE].translate(None, _FITS_CARD_BYTES)
     ):
         return _make_result("application/fits")
 

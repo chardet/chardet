@@ -36,6 +36,14 @@ def test_fits_primary_header() -> None:
     assert result["mime_type"] == "application/fits"
 
 
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n", b"\r"])
+def test_fits_cards_on_separate_lines(newline: bytes) -> None:
+    """A text dump can put BITPIX at byte 80 after a line break."""
+    first = b"SIMPLE  =                    T".ljust(80 - len(newline))
+    data = first + newline + b"BITPIX  =                    8"
+    assert chardet.detect(data)["encoding"] == "ascii"
+
+
 def test_fits_signature_in_text() -> None:
     """A quoted first card alone is not a FITS file."""
     data = b"SIMPLE  =                    T / conforms to FITS standard\n" * 2
