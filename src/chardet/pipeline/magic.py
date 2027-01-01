@@ -694,6 +694,10 @@ def _signature_may_be_file_name(data: bytes) -> bool:
     """
     if data.startswith(_FILE_NAME_PREFIXES):
         return True
+    if data.startswith(b"DDS "):
+        # The padded name "DDS |" matches the header size, but has zeros
+        # where a DDS header must set its flags.
+        return data[8:12] == b"\x00" * 4
     if data.startswith(b"MZ"):
         # A PE's e_lfanew is never zero, and is always zero under a member
         # name shorter than 60 bytes.  A name of 64 bytes or more fills the

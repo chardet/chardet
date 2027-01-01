@@ -780,6 +780,7 @@ def test_detect_magic_bm_tar_member_is_tar(name: bytes) -> None:
         "PAR1.csv",
         "icns/app.icns",
         "GGUF-notes.txt",
+        "DDS |",  # name padding supplies the zero bytes of the DDS header size
     ],
 )
 @pytest.mark.parametrize("archive_format", [tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT])
@@ -839,6 +840,7 @@ def _jar() -> bytes:
     ("data", "mime_type"),
     [
         (_portable_executable(), "application/vnd.microsoft.portable-executable"),
+        (b"DDS " + struct.pack("<3I", 124, 0x100F, 64), "image/vnd.ms-dds"),
         (b"\x7fELF\x02\x01\x01", "application/x-elf"),
         (b"%PDF-1.7\n%", "application/pdf"),
         (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", "image/png"),
