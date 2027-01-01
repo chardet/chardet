@@ -31,6 +31,11 @@ Unreleased
   it down for files that start with a different byte.
   (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#508 <https://github.com/chardet/chardet/pull/508>`_)
+- The first ``detect()`` call on ASCII or UTF-8 text is more than twice as
+  fast and uses over 20 MB less memory.  Each language model is now unpacked
+  when it is first needed, instead of all of them at once.
+  (`IgorReszczynski <https://github.com/IgorReszczynski>`_,
+  `#550 <https://github.com/chardet/chardet/pull/550>`_)
 
 **Bug Fixes:**
 
@@ -44,6 +49,12 @@ Unreleased
   file signature is no longer mistaken for that kind of file.
   (`daTuzzo <https://github.com/daTuzzo>`_,
   `#531 <https://github.com/chardet/chardet/pull/531>`_)
+- Text that starts with ``GIF89a``, ``%PDF-``, ``bplist00``, or another
+  longer file signature, like notes about a file format, is no longer
+  mistaken for that kind of file.
+  (`nxn3232-svg <https://github.com/nxn3232-svg>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#549 <https://github.com/chardet/chardet/pull/549>`_)
 - Manual pages saved to a file, and other text that uses backspaces for bold
   or underline, are text again instead of ``application/octet-stream``.
   (`Himavanth Karpurapu <https://github.com/himavanthkar>`_,
@@ -127,6 +138,12 @@ Unreleased
   longer comes back as EBCDIC or a DOS code page.
   (`moon <https://github.com/gunU01>`_,
   `#530 <https://github.com/chardet/chardet/pull/530>`_)
+- Files that start with 16 KB or more of plain ASCII, like an SQL dump or a
+  log, now get an encoding that fits the text after it, if that text has
+  enough different non-ASCII characters.  Russian text in ``windows-1251``
+  could come back as ``ISO-8859-13``.
+  (`Andrej Lisal <https://github.com/andrejlisal>`_,
+  `#547 <https://github.com/chardet/chardet/pull/547>`_)
 - ASCII text with form feeds or vertical tabs is ``ascii`` again.  A plain
   text RFC, with a form feed at each page break, came back as
   ``Windows-1252`` at very low confidence.
@@ -210,6 +227,10 @@ Unreleased
   profiles are ``application/vnd.iccprofile``.
   (`FranciscoDanielMunguiaZertuche <https://github.com/FranciscoDanielMunguiaZertuche>`_,
   `#540 <https://github.com/chardet/chardet/pull/540>`_)
+- Classic NetCDF files are now ``application/x-netcdf`` instead of
+  ``application/octet-stream``.
+  (`linhongyu510 <https://github.com/linhongyu510>`_,
+  `#551 <https://github.com/chardet/chardet/pull/551>`_)
 - Microsoft Access databases are now ``application/x-msaccess`` instead of
   ``font/ttf``.
   (`Ahmed Maknoun <https://github.com/ahmedmaknoun-web>`_;

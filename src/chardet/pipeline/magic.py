@@ -174,6 +174,18 @@ _NON_ESCAPE_BINARY_ASCII: bytes = _NON_TEXT_ASCII.translate(None, b"\x0e\x0f\x1b
 # constant-time and lets text with a later form feed or null through.
 _TEXT_GATE_BYTES = 64
 
+# Longer signatures that can be the first word of a text about the format.
+# Real files have a control byte in the same place: in the image size or the
+# aspect ratio (GIF), the length of the first message (Arrow), and the object
+# references, string lengths or trailer (property list).
+_TEXT_PLAUSIBLE_WORDS: frozenset[bytes] = frozenset(
+    (b"GIF87a", b"GIF89a", b"ARROW1", b"bplist00")
+)
+# A shorter window may end before that byte, so it keeps the signature.
+_MIN_WORD_WINDOW = 16
+# Where the first member's header ends in an ar archive, with "`\n".
+_AR_HEADER_END = 66
+
 # Signatures whose bytes are also the first characters of plausible UTF-16
 # or UTF-32 text.  Every other signature would need the text to open with a
 # control character, a private-use one, or an unlikely run of CJK.
@@ -714,6 +726,20 @@ def _has_binary_header(data: bytes, non_text_ascii: bytes) -> bool:
     )
 
 
+def _is_word_in_text(prefix: bytes, data: bytes, non_text_ascii: bytes) -> bool:
+    """Return whether text follows a printable signature longer than four bytes."""
+    if prefix == b"%PDF-":
+        # A PDF has its version here.  Some are damaged, but none is a word.
+        return data[5:6].isalpha()
+    if prefix == b"!<arch>\n":
+        # The header is text in real archives too, but has a fixed end.
+        if data[_AR_HEADER_END : _AR_HEADER_END + 1] in (b"", b"`"):
+            return False
+    elif prefix not in _TEXT_PLAUSIBLE_WORDS or len(data) < _MIN_WORD_WINDOW:
+        return False
+    return not _has_binary_header(data, non_text_ascii)
+
+
 def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     """Check *data* for known binary file magic numbers."""
     if not data:
@@ -809,6 +835,8 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
             if prefix in _TEXT_PLAUSIBLE_PREFIXES and not _has_binary_header(
                 data, non_text_ascii
             ):
+                return None
+            if _is_word_in_text(prefix, data, non_text_ascii):
                 return None
             return _make_result(mime)
 
