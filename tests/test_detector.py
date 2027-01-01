@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import sys
 from array import array
 
 import pytest
@@ -132,6 +133,9 @@ def test_contiguous_buffer_exactly_fills_max_bytes():
     assert not detector._input_truncated
 
 
+@pytest.mark.skipif(
+    sys.implementation.name == "pypy", reason="PyPy can read these views"
+)
 def test_noncontiguous_buffer_preserves_type_error():
     detector = UniversalDetector()
     with pytest.raises(TypeError):
