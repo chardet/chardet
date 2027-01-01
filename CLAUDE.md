@@ -128,7 +128,7 @@ All detection flows through `run_pipeline()`, which runs stages in order — eac
 
 ### Model Format
 
-Binary file `src/chardet/models/models.bin` — v2 dense zlib-compressed format (magic `CMD2`). Each model is a 65536-byte lookup table indexed by `(b1 << 8) | b2`, held as its own `bytes` object and decompressed one table at a time. Model keys are `language/encoding` with an ISO 639-1 code and a Python codec name (e.g., `fr/cp1252`). Siblings, all digest-locked to `models.bin` and owned by `models/_format.py`: `rowmax.bin` (`CRM1`, per-model row maxima for scoring bounds), `langnorm.bin` (`CLN1`, per-model norms for the language tiers' IDF-weighted scoring), `idf.bin` (65536-byte IDF table); `confusion.bin` holds confusion-group data. All loaded lazily on first `detect()` call and cached.
+Binary file `src/chardet/models/models.bin` — v3 dense zlib-compressed format (magic `CMD3`). Each model is a 65536-byte lookup table indexed by `(b1 << 8) | b2`, stored as its own zlib stream and decompressed on first use, so UTF-8 input only pays for the `utf-8` tables. Model keys are `language/encoding` with an ISO 639-1 code and a Python codec name (e.g., `fr/cp1252`). Siblings, all digest-locked to `models.bin` and owned by `models/_format.py`: `rowmax.bin` (`CRM1`, per-model row maxima for scoring bounds), `langnorm.bin` (`CLN1`, per-model norms for the language tiers' IDF-weighted scoring), `idf.bin` (65536-byte IDF table); `confusion.bin` holds confusion-group data. All loaded lazily on first `detect()` call and cached.
 
 ### Public API (`src/chardet/__init__.py`)
 

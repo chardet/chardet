@@ -19,6 +19,7 @@ annotations.
 from chardet._utils import (
     dangling_tail_with_ascii_prefix,
     decodes_without_error,
+    scoring_window,
 )
 from chardet.models import ART_LANGUAGE, RARE_LANGUAGES, get_enc_index
 from chardet.output_names import decodes_under_public_name
@@ -441,7 +442,7 @@ def _has_high_byte_evidence(data: bytes, encoding: str, language: "str | None") 
     variants = get_enc_index().get(encoding)
     if not variants:
         return False
-    window = data[:_EVIDENCE_SCAN_MAX_BYTES]
+    window = scoring_window(data, _EVIDENCE_SCAN_MAX_BYTES)
     seen: set[int] = set()
     prev = window[0]
     for i in range(1, len(window)):

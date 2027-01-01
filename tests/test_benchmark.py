@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 import chardet
-from chardet.models import _load_models_data, get_enc_index, get_rowmax
+from chardet.models import _load_models_data, get_rowmax
 from chardet.pipeline.confusion import _modelled_languages, load_confusion_data
 from chardet.registry import get_candidates, lookup_encoding
 
@@ -107,7 +107,6 @@ def _python_tracer_active() -> bool:
 def _clear_all_caches():
     """Clear all functools.cache-decorated functions to simulate cold start."""
     _load_models_data.cache_clear()
-    get_enc_index.cache_clear()
     get_rowmax.cache_clear()
     get_candidates.cache_clear()
     lookup_encoding.cache_clear()

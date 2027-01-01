@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import chardet
 import chardet.models as models_mod
 from chardet.models import _format
 from chardet.models._format import read_models, write_model_artifacts
@@ -279,18 +280,17 @@ def test_read_models_empty_file(tmp_models_path: Path) -> None:
 
 
 def test_read_models_missing_magic(tmp_models_path: Path) -> None:
-    """A file without the CMD2 magic is corrupt, not a legacy format."""
-    tmp_models_path.write_bytes(b"CMD1" + bytes(16))
-    with pytest.raises(ValueError, match="missing CMD2 magic"):
+    """A file without the CMD3 magic is corrupt, not a legacy format."""
+    tmp_models_path.write_bytes(b"CMD2" + bytes(16))
+    with pytest.raises(ValueError, match="missing CMD3 magic"):
         read_models(tmp_models_path)
 
 
 def test_read_models_ignores_post_stream_bytes(tmp_models_path: Path) -> None:
-    """Bytes after the zlib stream's end marker are ignored.
+    """Bytes after the last table are ignored.
 
-    Matches the runtime reader (and whole-blob ``zlib.decompress``): the
-    training-side reader and the runtime loader share one parser, so both
-    tolerate trailing bytes the same way.
+    The training-side reader and the runtime loader share one parser, so
+    both tolerate trailing bytes the same way.
     """
     original = {"utf-8": {(65, 66): 200}}
     write_model_artifacts(original, tmp_models_path)
@@ -298,16 +298,16 @@ def test_read_models_ignores_post_stream_bytes(tmp_models_path: Path) -> None:
     assert read_models(tmp_models_path) == original
 
 
-def test_serialize_v2_magic(tmp_models_path: Path) -> None:
-    """v2 format should start with CMD2 magic bytes."""
+def test_serialize_v3_magic(tmp_models_path: Path) -> None:
+    """v3 format should start with CMD3 magic bytes."""
     original = {"test/enc": {(65, 66): 200, (0xC3, 0xA4): 150}}
     write_model_artifacts(original, tmp_models_path)
     data = tmp_models_path.read_bytes()
-    assert data[:4] == b"CMD2"
+    assert data[:4] == b"CMD3"
 
 
-def test_roundtrip_v2_multiple_encodings(tmp_models_path: Path) -> None:
-    """v2 serialize -> deserialize roundtrip with multiple encodings."""
+def test_roundtrip_v3_multiple_encodings(tmp_models_path: Path) -> None:
+    """v3 serialize -> deserialize roundtrip with multiple encodings."""
     original = {
         "en/utf-8": {(65, 66): 200, (67, 68): 100},
         "fr/iso-8859-1": {(0xE4, 0x20): 255},
@@ -319,32 +319,60 @@ def test_roundtrip_v2_multiple_encodings(tmp_models_path: Path) -> None:
 
 
 def test_read_models_corrupt_zlib(tmp_models_path: Path) -> None:
-    """Corrupt zlib data in v2 format should raise ValueError."""
+    """Corrupt zlib data in v3 format should raise ValueError."""
     name = b"test/enc"
-    header = b"CMD2"
+    header = b"CMD3"
     header += struct.pack("!I", 1)
     header += struct.pack("!I", len(name)) + name
-    header += struct.pack("!d", 0.0)
+    header += struct.pack("!dI", 0.0, 3)
     tmp_models_path.write_bytes(header + b"\xff\xff\xff")  # invalid zlib
     with pytest.raises(ValueError, match=r"corrupt models\.bin"):
         read_models(tmp_models_path)
 
 
 def test_read_models_wrong_decompressed_size(tmp_models_path: Path) -> None:
-    """v2 with decompressed size != num_models * 65536 should raise ValueError."""
+    """A table that is not 65536 bytes long should raise ValueError."""
     name = b"test/enc"
-    header = b"CMD2"
-    header += struct.pack("!I", 2)  # claim 2 models
+    blob = zlib.compress(bytes(65535), 9)
+    header = b"CMD3"
+    header += struct.pack("!I", 1)
     header += struct.pack("!I", len(name)) + name
-    header += struct.pack("!d", 0.0)
-    name2 = b"test/enc2"
-    header += struct.pack("!I", len(name2)) + name2
-    header += struct.pack("!d", 0.0)
-    # Only 1 model's worth of data
-    blob = zlib.compress(bytes(65536), 9)
+    header += struct.pack("!dI", 0.0, len(blob))
     tmp_models_path.write_bytes(header + blob)
     with pytest.raises(ValueError, match="decompressed size"):
         read_models(tmp_models_path)
+
+
+def test_read_models_truncated_tables(tmp_models_path: Path) -> None:
+    """A file cut off inside its last table is rejected before any table is read."""
+    write_model_artifacts({"utf-8": {(65, 66): 200}}, tmp_models_path)
+    tmp_models_path.write_bytes(tmp_models_path.read_bytes()[:-1])
+    with pytest.raises(ValueError, match="truncated tables"):
+        read_models(tmp_models_path)
+
+
+def test_read_models_unterminated_table(tmp_models_path: Path) -> None:
+    """A table stream that lacks its end is corrupt, even if its size is declared."""
+    name = b"test/enc"
+    blob = zlib.compress(bytes(65536), 9)[:-1]
+    header = b"CMD3"
+    header += struct.pack("!I", 1)
+    header += struct.pack("!I", len(name)) + name
+    header += struct.pack("!dI", 0.0, len(blob))
+    tmp_models_path.write_bytes(header + blob)
+    with pytest.raises(ValueError, match=r"corrupt models\.bin"):
+        read_models(tmp_models_path)
+
+
+def test_corrupt_table_raises_when_its_encoding_is_used() -> None:
+    """A corrupt table must not affect other encodings, and must not be skipped."""
+    table = bytes(65536)
+    packed = {"bg/windows-1251": b"\xff\xff\xff", "fr/utf-8": zlib.compress(table)}
+    store = models_mod._ModelStore(packed, dict.fromkeys(packed, 0.0))
+    assert store.get_variants("utf-8") == [("fr", table, "fr/utf-8")]
+    for _ in range(2):
+        with pytest.raises(ValueError, match=r"corrupt models\.bin"):
+            store.get_variants("windows-1251")
 
 
 def test_roundtrip_matches_load_models(tmp_path: Path) -> None:
@@ -396,11 +424,13 @@ def test_artifacts_regenerate_from_shipped_models_bin(tmp_path: Path) -> None:
     assert regen_langnorm[:4] == shipped_langnorm[:4] == _format.LANGNORM_MAGIC
     assert regen_langnorm[ln_header:] == shipped_langnorm[ln_header:]
     assert regen_langnorm[4:ln_header] == hashlib.sha256(out.read_bytes()).digest()
-    old_tables, old_norms = _format.parse_models_bin(
+    old_packed, old_norms = _format.parse_models_bin(
         (models_dir / "models.bin").read_bytes()
     )
-    new_tables, new_norms = _format.parse_models_bin(out.read_bytes())
-    assert new_tables == old_tables
+    new_packed, new_norms = _format.parse_models_bin(out.read_bytes())
+    assert list(new_packed) == list(old_packed)
+    for name, packed in new_packed.items():
+        assert _format.unpack_table(packed) == _format.unpack_table(old_packed[name])
     assert new_norms == old_norms
 
 
@@ -436,27 +466,27 @@ def test_load_models_empty_file(mock_models_bin: Callable[[bytes], None]) -> Non
 
 
 def test_load_models_missing_magic(mock_models_bin: Callable[[bytes], None]) -> None:
-    """Data without CMD2 magic should raise ValueError."""
+    """Data without CMD3 magic should raise ValueError."""
     mock_models_bin(struct.pack("!I", 1))
-    with pytest.raises(ValueError, match="missing CMD2 magic"):
+    with pytest.raises(ValueError, match="missing CMD3 magic"):
         models_mod.load_models()
 
 
-def test_load_models_v2_num_models_exceeds_limit(
+def test_load_models_v3_num_models_exceeds_limit(
     mock_models_bin: Callable[[bytes], None],
 ) -> None:
-    """v2 num_models > 10000 should raise ValueError."""
-    data = b"CMD2" + struct.pack("!I", 10001)
+    """v3 num_models > 10000 should raise ValueError."""
+    data = b"CMD3" + struct.pack("!I", 10001)
     mock_models_bin(data)
     with pytest.raises(ValueError, match="num_models=10001 exceeds limit"):
         models_mod.load_models()
 
 
-def test_load_models_v2_name_len_exceeds_limit(
+def test_load_models_v3_name_len_exceeds_limit(
     mock_models_bin: Callable[[bytes], None],
 ) -> None:
-    """v2 name_len > 256 should raise ValueError."""
-    data = b"CMD2"
+    """v3 name_len > 256 should raise ValueError."""
+    data = b"CMD3"
     data += struct.pack("!I", 1)  # num_models=1
     data += struct.pack("!I", 300)  # name_len=300
     mock_models_bin(data)
@@ -464,23 +494,23 @@ def test_load_models_v2_name_len_exceeds_limit(
         models_mod.load_models()
 
 
-def test_load_models_v2_truncated_header(
+def test_load_models_v3_truncated_header(
     mock_models_bin: Callable[[bytes], None],
 ) -> None:
-    """v2 data truncated mid-header should raise ValueError."""
-    # CMD2 + num_models=1 but no name/norm data
-    data = b"CMD2" + struct.pack("!I", 1)
+    """v3 data truncated mid-header should raise ValueError."""
+    # CMD3 + num_models=1 but no name/norm data
+    data = b"CMD3" + struct.pack("!I", 1)
     mock_models_bin(data)
     with pytest.raises(ValueError, match=r"corrupt models\.bin"):
         models_mod.load_models()
 
 
-def test_load_models_v2_invalid_utf8_name(
+def test_load_models_v3_invalid_utf8_name(
     mock_models_bin: Callable[[bytes], None],
 ) -> None:
-    """v2 with invalid UTF-8 in model name should raise ValueError."""
+    """v3 with invalid UTF-8 in model name should raise ValueError."""
     invalid_name = b"\xff\xfe"
-    data = b"CMD2"
+    data = b"CMD3"
     data += struct.pack("!I", 1)  # num_models=1
     data += struct.pack("!I", len(invalid_name)) + invalid_name
     mock_models_bin(data)
@@ -488,11 +518,11 @@ def test_load_models_v2_invalid_utf8_name(
         models_mod.load_models()
 
 
-def test_load_models_v2_format(
+def test_load_models_v3_format(
     mock_models_bin: Callable[[bytes], None],
 ) -> None:
-    """v2 format should load via parse_models_bin and produce correct tables."""
-    # Build a minimal v2 file with one model
+    """v3 format should load via parse_models_bin and produce correct tables."""
+    # Build a minimal v3 file with one model
     name = b"fr/cp1252"
     table = bytearray(65536)
     table[(0xE9 << 8) | 0x20] = 200  # é followed by space
@@ -500,11 +530,11 @@ def test_load_models_v2_format(
     sq_sum = 200 * 200 + 50 * 50
     norm = sq_sum**0.5
 
-    header = b"CMD2"
+    header = b"CMD3"
     header += struct.pack("!I", 1)  # num_models
     header += struct.pack("!I", len(name)) + name
-    header += struct.pack("!d", norm)
     compressed = zlib.compress(bytes(table), 9)
+    header += struct.pack("!dI", norm, len(compressed))
 
     mock_models_bin(header + compressed)
     models = models_mod.load_models()
@@ -513,31 +543,30 @@ def test_load_models_v2_format(
     assert models["fr/cp1252"][(0x6C << 8) | 0x65] == 50
 
 
-def test_load_models_v2_corrupt_zlib(
+def test_load_models_v3_corrupt_zlib(
     mock_models_bin: Callable[[bytes], None],
 ) -> None:
-    """Corrupt zlib data in v2 should raise ValueError."""
+    """Corrupt zlib data in v3 should raise ValueError."""
     name = b"test/enc"
-    header = b"CMD2"
+    header = b"CMD3"
     header += struct.pack("!I", 1)
     header += struct.pack("!I", len(name)) + name
-    header += struct.pack("!d", 0.0)
+    header += struct.pack("!dI", 0.0, 3)
     mock_models_bin(header + b"\xff\xff\xff")
     with pytest.raises(ValueError, match=r"corrupt models\.bin"):
         models_mod.load_models()
 
 
-def test_load_models_v2_wrong_decompressed_size(
+def test_load_models_v3_wrong_decompressed_size(
     mock_models_bin: Callable[[bytes], None],
 ) -> None:
-    """v2 with wrong decompressed size should raise ValueError."""
-    header = b"CMD2"
-    header += struct.pack("!I", 2)  # claim 2 models
-    for name in [b"a/enc1", b"b/enc2"]:
-        header += struct.pack("!I", len(name)) + name
-        header += struct.pack("!d", 0.0)
-    # Only 1 model's worth of data
-    blob = zlib.compress(bytes(65536), 9)
+    """A table that is not 65536 bytes long should raise ValueError."""
+    name = b"a/enc1"
+    blob = zlib.compress(bytes(65537), 9)
+    header = b"CMD3"
+    header += struct.pack("!I", 1)
+    header += struct.pack("!I", len(name)) + name
+    header += struct.pack("!dI", 0.0, len(blob))
     mock_models_bin(header + blob)
     with pytest.raises(ValueError, match="decompressed size"):
         models_mod.load_models()
@@ -603,30 +632,20 @@ def test_rowmax_matches_models() -> None:
         assert rowmax[key] == derived, f"rowmax.bin stale for model {key}"
 
 
-def test_decompress_tables_chunked_matches_whole() -> None:
-    """Incremental decompression must be feed-granularity independent."""
-    blob = bytes(range(256)) * 256  # exactly one 65536-byte table
-    compressed = zlib.compress(blob)
-    for chunk_size in (1, 7, 262144):
-        out = _format._decompress_tables(compressed, 0, ["m"], chunk_size)
-        assert out == {"m": blob}, f"chunk_size={chunk_size}"
+def test_utf8_detection_unpacks_only_utf8_tables() -> None:
+    """Naming the language of UTF-8 text must not unpack the other models.
 
-
-@pytest.mark.parametrize("chunk_size", [1, 262144])
-def test_decompress_tables_rejects_surplus_tables(chunk_size: int) -> None:
-    """A blob with more tables than the header claims must be rejected.
-
-    chunk_size=1 forces the boundary where the final claimed table
-    completes with the fed chunk fully consumed while surplus compressed
-    input is still unfed — the case a tail-only drain would miss.
+    All tables together take 22 MiB, and UTF-8 is the common case.
     """
-    # Deterministic incompressible filler (no PRNG): chained SHA-256.
-    blob = b"".join(
-        hashlib.sha256(i.to_bytes(4, "big")).digest() for i in range(65536 * 2 // 32)
-    )
-    compressed = zlib.compress(blob)
-    with pytest.raises(ValueError, match="decompressed size"):
-        _format._decompress_tables(compressed, 0, ["only-one"], chunk_size)
+    models_mod._load_models_data.cache_clear()
+    try:
+        result = chardet.detect("Où sont les élèves de l'école ?".encode())
+        store = models_mod._load_models_data()
+        assert result["encoding"] == "utf-8"
+        assert result["language"] == "fr"
+        assert set(store.tables) == {k for k in store.packed if k.endswith("/utf-8")}
+    finally:
+        models_mod._load_models_data.cache_clear()
 
 
 def test_rowmax_bin_header_matches_models_bin() -> None:
@@ -971,34 +990,6 @@ def test_gather_dot_preserves_nonstandard_weight_sequences(
     actual = models_mod.score_with_profile(profile, model)
     monkeypatch.setattr(models_mod, "_sumprod", None)
     assert actual == models_mod.score_with_profile(profile, model)
-
-
-def test_decompress_tables_truncated_streams_raise() -> None:
-    """Every truncation of a two-table stream must raise, at any cut point.
-
-    Scanning all cuts pins down the exhausted-early exits, including the
-    one where ``flush()`` still yields a final mid-copy strand (the cut
-    that lands inside the back-reference crossing the first table's edge)
-    and the stream is only then found short.
-    """
-    blob = zlib.compress(b"A" * 66000)
-    for cut in range(len(blob)):
-        with pytest.raises(ValueError, match="decompressed size"):
-            _format._decompress_tables(blob[:cut], 0, ["a", "b"])
-
-
-def test_decompress_tables_accepts_unterminated_stream() -> None:
-    """A stream with all table bytes but no end marker parses successfully.
-
-    Mirrors whole-blob ``zlib.decompress`` leniency about trailing state:
-    once every table decompressed and a final flush yields nothing extra,
-    the absence of the deflate end marker is not an error.
-    """
-    payload = b"A" * 65536
-    compressor = zlib.compressobj()
-    blob = compressor.compress(payload) + compressor.flush(zlib.Z_SYNC_FLUSH)
-    tables = _format._decompress_tables(blob, 0, ["a"])
-    assert tables == {"a": payload}
 
 
 # ---------------------------------------------------------------------------

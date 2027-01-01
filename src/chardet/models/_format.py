@@ -1,9 +1,9 @@
 """Owner of the model-artifacts file format, write side and read side.
 
 The model artifacts are the digest-locked file set the trainer produces as
-one unit: ``models.bin`` (``CMD2``: per-model names and L2 norms, then
-zlib-compressed dense bigram tables), ``rowmax.bin`` (``CRM1``: per-model
-row maxima for upper-bound prescreening, digest-locked to the
+one unit: ``models.bin`` (``CMD3``: per-model names, L2 norms, and packed
+sizes, then one zlib stream per dense bigram table), ``rowmax.bin``
+(``CRM1``: per-model row maxima for upper-bound prescreening, digest-locked to the
 ``models.bin`` they were computed from), ``idf.bin`` (a 65536-byte
 quantized IDF table), and ``langnorm.bin`` (``CLN1``: per-model norms
 under the IDF-weighted metric the language tiers score in, digest-locked
@@ -25,8 +25,8 @@ import struct
 import zlib
 from pathlib import Path
 
-#: models.bin magic: the v2 dense zlib-compressed format.
-MODELS_MAGIC = b"CMD2"
+#: models.bin magic: the v3 format, dense tables compressed one by one.
+MODELS_MAGIC = b"CMD3"
 #: rowmax.bin layout: magic, SHA-256 of the matching models.bin, then one
 #: 256-byte row-maxima table per model in models.bin header order.
 ROWMAX_MAGIC = b"CRM1"
@@ -42,95 +42,39 @@ _unpack_uint32 = struct.Struct(">I").unpack_from
 _unpack_float64 = struct.Struct(">d").unpack_from
 
 
-def _decompress_tables(
-    data: bytes, offset: int, names: list[str], chunk_size: int = 262144
-) -> dict[str, bytes]:
-    """Decompress the model tables from ``data[offset:]``, one per name.
+def unpack_table(packed: bytes) -> bytes:
+    """Decompress one model's 65536-byte table.
 
-    Each model is stored as its own bytes object rather than a memoryview
-    slice of one big blob: mypyc compiles bytes indexing in the scoring hot
-    loop to a native C array access, while memoryview indexing goes through
-    a boxed generic call.  Decompression is incremental, one 64 KB table at
-    a time — materializing the whole multi-megabyte blob and slicing it
-    would transiently double the allocation and strand the freed pages in
-    process RSS.  Trailing compressed bytes are ignored, as with whole-blob
-    ``zlib.decompress``; the decompressed size is validated instead.
-
-    :raises ValueError: If the decompressed size is not exactly
-        ``len(names) * 65536``.
+    :param packed: One value of the first dict :func:`parse_models_bin` returns.
+    :raises ValueError: If the data is corrupt or does not hold exactly one table.
     """
-    num_models = len(names)
-    expected_size = num_models * 65536
-    decomp = zlib.decompressobj()
-    models: dict[str, bytes] = {}
-    table = bytearray()
-    produced = 0
-    pos = offset
-    end = len(data)
-    flushed = False
-    while len(models) < num_models:
-        need = 65536 - len(table)
-        if decomp.unconsumed_tail:
-            piece = decomp.decompress(decomp.unconsumed_tail, need)
-        elif pos < end:
-            chunk = data[pos : pos + chunk_size]
-            pos += len(chunk)
-            piece = decomp.decompress(chunk, need)
-        elif not flushed:
-            flushed = True
-            piece = decomp.flush()
-            if not piece:
-                break  # stream exhausted early -> size mismatch below
-        else:
-            break  # stream exhausted early -> size mismatch below
-        produced += len(piece)
-        table += piece
-        if len(table) == 65536:
-            models[names[len(models)]] = bytes(table)
-            table.clear()
-        # Unreachable with CPython's zlib — decompress() pieces are capped at
-        # ``need``, and a flush() strand (the tail of one back-reference cut
-        # mid-copy, at most 258 bytes) only ever lands in a fresh table —
-        # but a decompressor that flushed more than asked must not corrupt
-        # the table split silently.
-        elif len(table) > 65536:  # pragma: no cover
-            break  # oversized flush -> size mismatch below
-    if len(models) == num_models:
-        # Drain any leftover decompressed output so extra data is caught,
-        # including surplus tables in compressed input not yet fed to the
-        # decompressor.  Bytes after the stream's end marker (decomp.eof)
-        # are ignored, matching whole-blob zlib.decompress behavior.
-        extra = b""
-        if decomp.unconsumed_tail:
-            extra = decomp.decompress(decomp.unconsumed_tail, 1)
-        while not extra and not decomp.eof and pos < end:
-            chunk = data[pos : pos + chunk_size]
-            pos += len(chunk)
-            extra = decomp.decompress(chunk, 1)
-        if not extra and not decomp.eof and not flushed:
-            extra = decomp.flush()
-        produced += len(extra)
-    if produced != expected_size or len(models) != num_models:
-        msg = (
-            f"corrupt models.bin: decompressed size {produced} "
-            f"!= expected {expected_size}"
-        )
+    try:
+        table = zlib.decompress(packed, bufsize=65536)
+    except zlib.error as e:
+        msg = f"corrupt models.bin: {e}"
+        raise ValueError(msg) from e
+    if len(table) != 65536:
+        msg = f"corrupt models.bin: decompressed size {len(table)} != expected 65536"
         raise ValueError(msg)
-    return models
+    return table
 
 
 def parse_models_bin(
     data: bytes,
 ) -> tuple[dict[str, bytes], dict[str, float]]:
-    """Parse the v2 dense zlib-compressed models.bin format.
+    """Split models.bin into its per-model parts without decompressing them.
+
+    A table takes 64 KiB, and most calls need a fraction of the models, so
+    :func:`unpack_table` is left to the caller.  Bytes after the last table
+    are ignored.
 
     :param data: Raw bytes of models.bin (must be non-empty).
-    :returns: A ``(models, norms)`` tuple.
-    :raises ValueError: If the data is corrupt or truncated.
+    :returns: A ``(packed, norms)`` tuple, both in header order.
+    :raises ValueError: If the header is corrupt or the data is truncated.
     """
     try:
         if data[:4] != MODELS_MAGIC:
-            msg = "corrupt models.bin: missing CMD2 magic"
+            msg = "corrupt models.bin: missing CMD3 magic"
             raise ValueError(msg)
 
         offset = 4  # skip magic
@@ -142,6 +86,7 @@ def parse_models_bin(
             raise ValueError(msg)
 
         names: list[str] = []
+        sizes: list[int] = []
         norms: dict[str, float] = {}
         for _ in range(num_models):
             (name_len,) = _unpack_uint32(data, offset)
@@ -153,19 +98,23 @@ def parse_models_bin(
             offset += name_len
             (norm,) = _unpack_float64(data, offset)
             offset += 8
+            (size,) = _unpack_uint32(data, offset)
+            offset += 4
             names.append(name)
+            sizes.append(size)
             norms[name] = norm
-
-        models = _decompress_tables(data, offset, names)
-
-    except zlib.error as e:
-        msg = f"corrupt models.bin: {e}"
-        raise ValueError(msg) from e
     except (struct.error, UnicodeDecodeError) as e:
         msg = f"corrupt models.bin: {e}"
         raise ValueError(msg) from e
 
-    return models, norms
+    if offset + sum(sizes) > len(data):
+        msg = "corrupt models.bin: truncated tables"
+        raise ValueError(msg)
+    packed: dict[str, bytes] = {}
+    for name, size in zip(names, sizes, strict=True):
+        packed[name] = data[offset : offset + size]
+        offset += size
+    return packed, norms
 
 
 def parse_rowmax_bin(
@@ -260,13 +209,14 @@ def read_models(models_path: Path) -> dict[str, dict[tuple[int, int], int]]:
     data = models_path.read_bytes()
     if not data:
         return {}
-    tables, _norms = parse_models_bin(data)
+    packed, _norms = parse_models_bin(data)
     # Only ~2% of entries are non-zero: let the regex engine skip the zeros.
     find_nonzero = re.compile(rb"[^\x00]").finditer
     # Build each (b1, b2) key once and share it across all models.
     keys = [(idx >> 8, idx & 0xFF) for idx in range(65536)]
     models: dict[str, dict[tuple[int, int], int]] = {}
-    for name, table in tables.items():
+    for name, stream in packed.items():
+        table = unpack_table(stream)
         bigrams: dict[tuple[int, int], int] = {}
         for match in find_nonzero(table):
             idx = match.start()
@@ -329,7 +279,7 @@ def write_model_artifacts(
 
     header = bytearray(MODELS_MAGIC)
     header += struct.pack("!I", len(sorted_names))
-    tables = bytearray()
+    streams = bytearray()
     rowmax_rows: list[bytes] = []
     langnorms: list[float] = []
     for name in sorted_names:
@@ -341,15 +291,16 @@ def write_model_artifacts(
             sq_sum += weight * weight
         name_bytes = name.encode("utf-8")
         header += struct.pack("!I", len(name_bytes)) + name_bytes
-        header += struct.pack("!d", math.sqrt(sq_sum))
         # Freeze once and derive the row maxima from the exact bytes being
         # serialized, so the two can never describe different tables.
         frozen = bytes(table)
-        tables += frozen
+        stream = zlib.compress(frozen, 9)
+        header += struct.pack("!dI", math.sqrt(sq_sum), len(stream))
+        streams += stream
         rowmax_rows.append(rowmax_from_table(frozen))
         langnorms.append(langnorm_from_table(frozen, idf_table))
 
-    models_blob = bytes(header) + zlib.compress(bytes(tables), 9)
+    models_blob = bytes(header + streams)
     models_path.write_bytes(models_blob)
     models_digest = hashlib.sha256(models_blob).digest()
 
