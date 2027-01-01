@@ -12,7 +12,7 @@ from chardet.pipeline.ascii import ansi_sequence_spans
 # (prefix_bytes, mime_type) — longest prefix first to avoid shorter prefixes
 # shadowing longer ones. All entries match at offset 0.
 # Formats with sub-type logic (ftyp, RIFF, FORM, ZIP) are handled separately,
-# and so is BMP, whose two-letter signature needs a header check.
+# and so are BMP and DDS, whose signatures need a header check.
 _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # Images
     (b"\x89PNG\r\n\x1a\n", "image/png"),
@@ -24,8 +24,6 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"MM\x00\x2b", "image/tiff"),
     (b"II\x2b\x00", "image/tiff"),
     (b"8BPS", "image/vnd.adobe.photoshop"),
-    # DirectDraw Surface: "DDS " followed by the 124-byte DDS_HEADER size.
-    (b"DDS \x7c\x00\x00\x00", "image/vnd.ms-dds"),
     # OpenEXR: the magic number, then the version byte, always 2
     (b"\x76\x2f\x31\x01\x02", "image/x-exr"),
     (b"qoif", "image/qoi"),
@@ -277,6 +275,9 @@ _FORM_SUBTYPES: dict[bytes, str] = {
     b"AIFF": "audio/aiff",
     b"AIFC": "audio/aiff",
 }
+
+# DirectDraw Surface: "DDS " followed by the 124-byte DDS_HEADER size.
+_DDS_SIGNATURE = b"DDS \x7c\x00\x00\x00"
 
 # BMP: "BM", the rest of the 14-byte file header, then a DIB header that
 # starts with its own size (little-endian uint32).  The two-letter
@@ -694,10 +695,6 @@ def _signature_may_be_file_name(data: bytes) -> bool:
     """
     if data.startswith(_FILE_NAME_PREFIXES):
         return True
-    if data.startswith(b"DDS "):
-        # The padded name "DDS |" matches the header size, but has zeros
-        # where a DDS header must set its flags.
-        return data[8:12] == b"\x00" * 4
     if data.startswith(b"MZ"):
         # A PE's e_lfanew is never zero, and is always zero under a member
         # name shorter than 60 bytes.  A name of 64 bytes or more fills the
@@ -831,6 +828,11 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         _PCAPNG_BYTE_ORDERS, _PCAPNG_BYTE_ORDER_OFFSET
     ):
         return _make_result("application/x-pcapng")
+
+    # A TAR member named "DDS |" matches the signature. If the window
+    # includes the flags, four zero bytes there are padding, not DDS flags.
+    if data.startswith(_DDS_SIGNATURE) and data[8:12] != b"\x00" * 4:
+        return _make_result("image/vnd.ms-dds")
 
     # Fixed-offset magic numbers (all at offset 0)
     for prefix, mime in _MAGIC_BY_FIRST_BYTE.get(data[0], ()):

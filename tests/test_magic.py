@@ -273,6 +273,12 @@ def test_dds_needs_the_header_size() -> None:
     assert detect_magic(b"DDS " + struct.pack("<I", 120)) is None
 
 
+def test_dds_prefix_in_a_partial_tar_header() -> None:
+    header = tarfile.TarInfo("DDS |").tobuf(format=tarfile.USTAR_FORMAT)
+    # Enough to see the ustar marker, too little to verify the checksum.
+    assert chardet.detect(header, max_bytes=263)["mime_type"] == "application/x-tar"
+
+
 @pytest.mark.parametrize("version", [1, 2, 5])
 def test_detect_classic_netcdf(version: int) -> None:
     # First 16 bytes of an empty file written by netCDF-C.
