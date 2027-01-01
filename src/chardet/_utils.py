@@ -5,6 +5,7 @@ from __future__ import annotations
 import codecs
 import encodings.utf_8
 import encodings.utf_8_sig
+import re
 from collections.abc import Callable
 
 #: Default maximum number of bytes to examine during detection.
@@ -22,6 +23,23 @@ EVIDENCE_CAP_BYTES: int = 256 * 1024
 #: per-chunk overhead vanishes, small enough that the transient decoded
 #: ``str`` stays bounded regardless of input size.
 _DECODE_CHUNK_SIZE: int = 1 << 20
+
+#: How much of a long ASCII run :func:`scoring_window` keeps at each end.
+#: The kept start also holds the trail byte of a CJK character, which can be
+#: in the ASCII range.
+_ASCII_CONTEXT_BYTES: int = 32
+
+# An ASCII run longer than the context at its two ends.  The lookbehind lets
+# a match start only where a run does, which keeps the search linear.
+_LONG_ASCII_RUN_RE: re.Pattern[bytes] = re.compile(
+    rb"(?<![\x00-\x7f])[\x00-\x7f]{%d,}" % (2 * _ASCII_CONTEXT_BYTES + 1)
+)
+
+#: How many different non-ASCII bytes :func:`scoring_window` wants before it
+#: leaves an ASCII start.  A name or a symbol in an English file is too little
+#: to rank encodings by, even when every line repeats it.  Lowercase Polish and
+#: Hungarian have nine accented letters each.
+_MIN_LATE_VALUES: int = 8
 
 #: Default minimum confidence threshold for filtering results.
 MINIMUM_THRESHOLD: float = 0.20
@@ -123,6 +141,33 @@ def count_deleted(data: bytes, table: bytes) -> int:
         chunk = data[pos : pos + _DECODE_CHUNK_SIZE]
         count += len(chunk) - len(chunk.translate(None, table))
     return count
+
+
+def _shorten_ascii_run(match: re.Match[bytes]) -> bytes:
+    """Return both ends of a long ASCII run."""
+    run = match[0]
+    return run[:_ASCII_CONTEXT_BYTES] + run[-_ASCII_CONTEXT_BYTES:]
+
+
+def scoring_window(data: bytes, size: int) -> bytes:
+    """Return the at most *size* bytes of *data* that bigram scoring reads.
+
+    That is the start of *data*, unless the start is pure ASCII and text in
+    another script or with accents comes later, as in an SQL dump or a log.
+    ASCII reads the same in nearly every encoding, so scoring then reads that
+    later text, with the long ASCII runs around it shortened.
+
+    :param data: The raw byte data to score.
+    :param size: The most bytes to return.
+    :returns: The bytes to score.
+    """
+    start = data[:size]
+    if len(data) <= size or not start.isascii():
+        return start
+    late = _LONG_ASCII_RUN_RE.sub(_shorten_ascii_run, data[size:])[:size]
+    if sum(1 for byte in set(late) if byte >= 0x80) < _MIN_LATE_VALUES:
+        return start
+    return late
 
 
 def decodes_without_error(data: bytes, encoding: str) -> bool:

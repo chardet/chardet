@@ -63,8 +63,19 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"MM\x00\x2a" + b"\x00" * 8, "Magic (4d 4d 00 2a)", "Images"),
     (b"II\x2a\x00" + b"\x00" * 8, "Magic (49 49 2a 00)", "Images"),
     (b"8BPS" + b"\x00" * 8, "Magic (38 42 50 53)", "Images"),
+    (b"DDS \x7c\x00\x00\x00", "Magic (44 44 53 20 7c 00 00 00)", "Images"),
     (b"\x76\x2f\x31\x01\x02" + b"\x00" * 8, "Magic (76 2f 31 01 02)", "Images"),
     (b"qoif" + b"\x00" * 8, "Magic (71 6f 69 66)", "Images"),
+    (
+        b"\xabKTX 11\xbb\r\n\x1a\n" + b"\x00" * 8,
+        "Magic (ab 4b 54 58 20 31 31 bb 0d 0a 1a 0a)",
+        "Images",
+    ),
+    (
+        b"\xabKTX 20\xbb\r\n\x1a\n" + b"\x00" * 8,
+        "Magic (ab 4b 54 58 20 32 30 bb 0d 0a 1a 0a)",
+        "Images",
+    ),
     (
         b"\x00\x00\x00\x0c\x4a\x58\x4c\x20\x0d\x0a\x87\x0a" + b"\x00" * 8,
         "Magic (00 00 00 0c 4a 58 4c 20)",
@@ -152,6 +163,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     (b"ARROW1" + b"\x00" * 8, "Magic (41 52 52 4f 57 31)", "Documents & Data"),
     (b"PAR1" + b"\x00" * 8, "Magic (50 41 52 31)", "Documents & Data"),
+    (
+        b"CDF\x01" + b"\x00" * 12,
+        "Magic (43 44 46 followed by 01, 02, or 05)",
+        "Documents & Data",
+    ),
     (b"glTF" + b"\x00" * 8, "Magic (67 6c 54 46)", "Documents & Data"),
     (b"TZif2" + b"\x00" * 15, "Magic (54 5a 69 66)", "Documents & Data"),
     (

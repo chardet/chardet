@@ -12,7 +12,7 @@ from chardet.pipeline.ascii import ansi_sequence_spans
 # (prefix_bytes, mime_type) — longest prefix first to avoid shorter prefixes
 # shadowing longer ones. All entries match at offset 0.
 # Formats with sub-type logic (ftyp, RIFF, FORM, ZIP) are handled separately,
-# and so is BMP, whose two-letter signature needs a header check.
+# and so are BMP and DDS, whose signatures need a header check.
 _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # Images
     (b"\x89PNG\r\n\x1a\n", "image/png"),
@@ -27,6 +27,9 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # OpenEXR: the magic number, then the version byte, always 2
     (b"\x76\x2f\x31\x01\x02", "image/x-exr"),
     (b"qoif", "image/qoi"),
+    # Khronos KTX 1.1 and KTX 2.0 texture containers
+    (b"\xabKTX 11\xbb\r\n\x1a\n", "image/ktx"),
+    (b"\xabKTX 20\xbb\r\n\x1a\n", "image/ktx2"),
     (b"\xff\xd8\xff", "image/jpeg"),
     # JPEG XL: 12-byte container signature (must precede the 2-byte codestream)
     (
@@ -84,6 +87,10 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"\x00\x01\x00\x00Standard ACE DB", "application/x-msaccess"),
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
+    # NetCDF classic, 64-bit offset and 64-bit data (CDF-1, CDF-2, CDF-5).
+    (b"CDF\x01", "application/x-netcdf"),
+    (b"CDF\x02", "application/x-netcdf"),
+    (b"CDF\x05", "application/x-netcdf"),
     (b"glTF", "model/gltf-binary"),
     # Compiled time zone data, as in /usr/share/zoneinfo (RFC 9636)
     (b"TZif", "application/tzif"),
@@ -166,6 +173,18 @@ _NON_ESCAPE_BINARY_ASCII: bytes = _NON_TEXT_ASCII.translate(None, b"\x0e\x0f\x1b
 # it happens to be printable.  Reading no further keeps the check
 # constant-time and lets text with a later form feed or null through.
 _TEXT_GATE_BYTES = 64
+
+# Longer signatures that can be the first word of a text about the format.
+# Real files have a control byte in the same place: in the image size or the
+# aspect ratio (GIF), the length of the first message (Arrow), and the object
+# references, string lengths or trailer (property list).
+_TEXT_PLAUSIBLE_WORDS: frozenset[bytes] = frozenset(
+    (b"GIF87a", b"GIF89a", b"ARROW1", b"bplist00")
+)
+# A shorter window may end before that byte, so it keeps the signature.
+_MIN_WORD_WINDOW = 16
+# Where the first member's header ends in an ar archive, with "`\n".
+_AR_HEADER_END = 66
 
 # Signatures whose bytes are also the first characters of plausible UTF-16
 # or UTF-32 text.  Every other signature would need the text to open with a
@@ -259,6 +278,9 @@ _FORM_SUBTYPES: dict[bytes, str] = {
     b"AIFF": "audio/aiff",
     b"AIFC": "audio/aiff",
 }
+
+# DirectDraw Surface: "DDS " followed by the 124-byte DDS_HEADER size.
+_DDS_SIGNATURE = b"DDS \x7c\x00\x00\x00"
 
 # BMP: "BM", the rest of the 14-byte file header, then a DIB header that
 # starts with its own size (little-endian uint32).  The two-letter
@@ -707,6 +729,20 @@ def _has_binary_header(data: bytes, non_text_ascii: bytes) -> bool:
     )
 
 
+def _is_word_in_text(prefix: bytes, data: bytes, non_text_ascii: bytes) -> bool:
+    """Return whether text follows a printable signature longer than four bytes."""
+    if prefix == b"%PDF-":
+        # A PDF has its version here.  Some are damaged, but none is a word.
+        return data[5:6].isalpha()
+    if prefix == b"!<arch>\n":
+        # The header is text in real archives too, but has a fixed end.
+        if data[_AR_HEADER_END : _AR_HEADER_END + 1] in (b"", b"`"):
+            return False
+    elif prefix not in _TEXT_PLAUSIBLE_WORDS or len(data) < _MIN_WORD_WINDOW:
+        return False
+    return not _has_binary_header(data, non_text_ascii)
+
+
 def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     """Check *data* for known binary file magic numbers."""
     if not data:
@@ -796,12 +832,20 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     ):
         return _make_result("application/x-pcapng")
 
+    # A TAR member named "DDS |" matches the signature, but has padding where
+    # an image has its flags, height and width.  The flags alone can be zero:
+    # not every program sets them.
+    if data.startswith(_DDS_SIGNATURE) and data[8:20] != b"\x00" * 12:
+        return _make_result("image/vnd.ms-dds")
+
     # Fixed-offset magic numbers (all at offset 0)
     for prefix, mime in _MAGIC_BY_FIRST_BYTE.get(data[0], ()):
         if data.startswith(prefix):
             if prefix in _TEXT_PLAUSIBLE_PREFIXES and not _has_binary_header(
                 data, non_text_ascii
             ):
+                return None
+            if _is_word_in_text(prefix, data, non_text_ascii):
                 return None
             return _make_result(mime)
 

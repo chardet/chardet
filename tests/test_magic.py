@@ -260,6 +260,62 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.mime_type == expected_mime
 
 
+@pytest.mark.parametrize("flags", [0x100F, 0], ids=["pillow", "no flags"])
+def test_detect_dds(flags: int) -> None:
+    # Start of a 64-by-64 RGB texture.  Pillow sets the flags, but Microsoft
+    # warns that some programs don't.
+    data = b"DDS " + struct.pack("<4I", 124, flags, 64, 64)
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "image/vnd.ms-dds"
+
+
+def test_dds_needs_the_header_size() -> None:
+    assert detect_magic(b"DDS | DirectDraw Surface") is None
+    assert detect_magic(b"DDS " + struct.pack("<I", 120)) is None
+
+
+def test_dds_prefix_in_a_partial_tar_header() -> None:
+    header = tarfile.TarInfo("DDS |").tobuf(format=tarfile.USTAR_FORMAT)
+    # Enough to see the ustar marker, too little to verify the checksum.
+    assert chardet.detect(header, max_bytes=263)["mime_type"] == "application/x-tar"
+
+
+@pytest.mark.parametrize("version", [1, 2, 5])
+def test_detect_classic_netcdf(version: int) -> None:
+    # First 16 bytes of an empty file written by netCDF-C.
+    data = b"CDF" + bytes([version]) + b"\x00" * 12
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/x-netcdf"
+
+
+def test_netcdf_needs_a_known_version() -> None:
+    assert detect_magic(b"CDF is a cumulative distribution function.") is None
+    assert detect_magic(b"CDF\x04" + b"\x00" * 12) is None
+
+
+@pytest.mark.parametrize(
+    ("signature", "expected_mime"),
+    [
+        (b"\xabKTX 11\xbb\r\n\x1a\n", "image/ktx"),
+        (b"\xabKTX 20\xbb\r\n\x1a\n", "image/ktx2"),
+    ],
+)
+def test_detect_ktx_textures(signature: bytes, expected_mime: str) -> None:
+    # 12-byte Khronos KTX 1.1 / KTX 2.0 identifier followed by header fields.
+    data = signature + b"\x00" * 64
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["confidence"] == 1.0
+    assert result["mime_type"] == expected_mime
+
+
+def test_ktx_rejects_unknown_version_or_plain_text() -> None:
+    assert detect_magic(b"\xabKTX 99\xbb\r\n\x1a\n" + b"\x00" * 64) is None
+    assert detect_magic(b"KTX 20 is a GPU texture container format.\n") is None
+
+
 @pytest.mark.parametrize("engine", [b"Standard Jet DB", b"Standard ACE DB"])
 def test_detect_access_database_is_not_a_font(engine: bytes) -> None:
     data = b"\x00\x01\x00\x00" + engine + b"\x00\x01\x00\x00\x00" + bytes(512)
@@ -481,6 +537,79 @@ def test_short_signature_with_other_controls(suffix: bytes) -> None:
     assert result.mime_type == "audio/mpeg"
 
 
+@pytest.mark.parametrize(
+    ("text", "encoding"),
+    [
+        ("GIF89a is the header of an animated image.\n", "ascii"),
+        ("GIF87a\nGIF89a\nPNG\nJPEG\n", "ascii"),
+        ("GIF89a, GIF87a and PNG are image formats.\n", "ascii"),
+        ("%PDF-specific settings\n\\pdfcompresslevel=9\n", "ascii"),
+        ("ARROW1 is the magic string of an Arrow file.\n", "ascii"),
+        ("ARROW1 is the magic \u2014 see the Arrow docs for details.", "utf-8"),
+        ("bplist00 opens a binary property list.\n", "ascii"),
+        ("bplist00 f\u00fcr Anf\u00e4nger, kurz erkl\u00e4rt.\n", "cp1252"),
+        (
+            "!<arch>\nis how an ar archive starts, explained at some length"
+            " in this document.\n",
+            "ascii",
+        ),
+    ],
+)
+def test_long_signature_at_the_start_of_a_text(text: str, encoding: str) -> None:
+    """A text about a format can start with the format's signature."""
+    data = text.encode(encoding)
+    assert detect_magic(data) is None
+    result = chardet.detect(data)
+    assert result["mime_type"] == "text/plain"
+    assert result["encoding"] is not None
+    assert data.decode(result["encoding"]) == text
+
+
+@pytest.mark.parametrize(
+    ("data", "expected_mime"),
+    [
+        # Header, logical screen descriptor, trailer
+        (b"GIF89a\x01\x00\x01\x00\x00\x00\x00;", "image/gif"),
+        # Header, descriptor with a 2-color global color table, trailer
+        (b"GIF87a\x01\x00\x01\x00\x80\x00\x00" + b"\x00" * 6 + b";", "image/gif"),
+        # A stray byte where the first block should start
+        (b"GIF89a\x0a\x00\x0a\x00\x00\x00\x00\x01,", "image/gif"),
+        (b"%PDF-1.7\n1 0 obj\n(Hello)\nendobj\n%%EOF\n", "application/pdf"),
+        # Damaged versions
+        (b"%PDF- 1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n", "application/pdf"),
+        (b"%PDF-1,4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n", "application/pdf"),
+        (
+            b"ARROW1\x00\x00\xff\xff\xff\xff\x08\x00\x00\x00",
+            "application/vnd.apache.arrow.file",
+        ),
+        # The padding may hold any value
+        (
+            b"ARROW1\x01\x02\xff\xff\xff\xff\x08\x00\x00\x00",
+            "application/vnd.apache.arrow.file",
+        ),
+        (
+            b"!<arch>\nfile.txt/       0           0     0     100644  "
+            b"4         `\ndata",
+            "application/x-archive",
+        ),
+        (plistlib.dumps("hello", fmt=plistlib.FMT_BINARY), "application/x-bplist"),
+        (
+            plistlib.dumps("\u4f60\u597d" * 7, fmt=plistlib.FMT_BINARY),
+            "application/x-bplist",
+        ),
+        # Cut off before the first byte that tells the format from text
+        (b"GIF89a", "image/gif"),
+        (b"%PDF-", "application/pdf"),
+        (b"!<arch>\nfile.txt/       0  ", "application/x-archive"),
+        (b"bplist00Uhello", "application/x-bplist"),
+    ],
+)
+def test_long_signature_of_a_real_file(data: bytes, expected_mime: str) -> None:
+    result = detect_magic(data)
+    assert result is not None
+    assert result.mime_type == expected_mime
+
+
 _CONTROL_BYTES = [b"\x00", b"\x0b", b"\x0c", b"\x1b", b"\x7f"]
 
 
@@ -680,6 +809,7 @@ def test_detect_magic_bm_tar_member_is_tar(name: bytes) -> None:
         "PAR1.csv",
         "icns/app.icns",
         "GGUF-notes.txt",
+        "DDS |",  # name padding supplies the zero bytes of the DDS header size
     ],
 )
 @pytest.mark.parametrize("archive_format", [tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT])
@@ -739,6 +869,7 @@ def _jar() -> bytes:
     ("data", "mime_type"),
     [
         (_portable_executable(), "application/vnd.microsoft.portable-executable"),
+        (b"DDS " + struct.pack("<3I", 124, 0x100F, 64), "image/vnd.ms-dds"),
         (b"\x7fELF\x02\x01\x01", "application/x-elf"),
         (b"%PDF-1.7\n%", "application/pdf"),
         (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", "image/png"),

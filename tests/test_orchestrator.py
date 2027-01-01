@@ -425,6 +425,42 @@ def test_max_bytes_truncation():
     assert result[0].confidence == 1.0
 
 
+@pytest.mark.parametrize(
+    ("text", "encoding"),
+    [
+        ("Съешь же ещё этих мягких французских булок, да выпей чаю.\n", "cp1251"),
+        ("Съешь же ещё этих мягких французских булок, да выпей чаю.\n", "koi8-r"),
+        ("Pchnąć w tę łódź jeża lub ośm skrzyń fig. Dzisiaj pada.\n", "cp1250"),
+        ("今日は天気がとても良いので、公園へ散歩に行きましょう。\n", "cp932"),
+        # Kana alone has to pass the lead byte gate on its distinct kana.
+        ("ありがとうございます\n", "cp932"),
+        ("今天天气很好,我们一起去公园散步吧。\n", "gb18030"),
+    ],
+)
+@pytest.mark.parametrize("full_ranking", [False, True])
+def test_text_after_a_long_ascii_start(text: str, encoding: str, *, full_ranking: bool):
+    """Scoring reads the non-ASCII text even when 16 KB of ASCII come first."""
+    header = b"INSERT INTO items (id, price, stock) VALUES (1, 100, 5);\n" * 400
+    data = header + text.encode(encoding) * 5 + header
+    result = run_pipeline(data, EncodingEra.ALL, full_ranking=full_ranking)
+    assert result[0].encoding is not None
+    assert data.decode(result[0].encoding) == data.decode(encoding)
+
+
+@pytest.mark.parametrize("count", [1, 300])
+@pytest.mark.parametrize(
+    "line",
+    ["7,Århus,open", "7,GET /a,120 µs,200", "7 «ok» done", "The Intel® driver."],
+)
+def test_one_word_after_a_long_ascii_start(line: str, count: int):
+    """One late word is not scored, even when repeated: the answer stays cp1252."""
+    header = b"def load(self, name):  # Return the value for this name\n" * 400
+    data = header + f"{line}\n".encode("cp1252") * count + header[:1000]
+    result = run_pipeline(data, EncodingEra.ALL)
+    assert result[0].encoding is not None
+    assert data.decode(result[0].encoding) == data.decode("cp1252")
+
+
 def test_returns_list():
     result = run_pipeline(b"Hello", EncodingEra.ALL)
     assert isinstance(result, list)

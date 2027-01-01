@@ -35,6 +35,13 @@ _needs_interpreted_build = pytest.mark.skipif(
     reason="uses values the compiled module's native types reject",
 )
 
+#: Compiled code calls ``get_enc_index`` directly instead of looking it up in
+#: the module, so a test that replaces it only works on an interpreted build.
+_replaces_the_model_index = pytest.mark.skipif(
+    statistical_mod.__file__.endswith((".so", ".pyd")),
+    reason="compiled code does not see a replaced get_enc_index",
+)
+
 
 @pytest.mark.parametrize(
     ("row_type", "takes_sumprod"),
@@ -421,6 +428,7 @@ def test_pruned_and_full_scoring_agree_on_a_cosine_dead_heat() -> None:
     assert abs(full["cp1252"] - full["mac-roman"]) <= 1e-4
 
 
+@_replaces_the_model_index
 def test_score_all_takes_the_variant_that_covers_the_input(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -445,6 +453,7 @@ def test_score_all_takes_the_variant_that_covers_the_input(
     assert [(name, lang) for name, _, lang in scores] == [("cp1252", "yy")]
 
 
+@_replaces_the_model_index
 def test_score_all_skips_encodings_without_a_scoring_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

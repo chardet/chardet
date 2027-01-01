@@ -164,7 +164,7 @@ Bidirectional equivalence sets in `evaluation.py`. Members are interchangeable f
 ### Data
 
 **Model file** (`src/chardet/models/models.bin`):
-The v2 dense zlib-compressed binary file holding all **BigramProfile**s, indexed by `language/encoding` keys.
+The v3 dense zlib-compressed binary file holding all **BigramProfile**s, indexed by `language/encoding` keys, one zlib stream each.
 
 **Model artifacts**:
 The digest-locked file set the trainer writes as one unit: the **model file** plus `rowmax.bin` (per-model row maxima for upper-bound prescreening) and `idf.bin` (quantized IDF weights for input-profile construction). `rowmax.bin` embeds the SHA-256 of the model file it was computed from and is written last as the set's commit marker: an interrupted or partial write leaves a digest mismatch that is rejected at load time. `idf.bin` is validated by size only, which the write order covers — it is never valid to rewrite one member alone.

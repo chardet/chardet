@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Measure what full-resolution model weights would change, before building CMD3.
+"""Measure what full-resolution model weights would change, before building CMD4.
 
-The v2 model format quantizes bigram weights to 8-bit ints
+The v3 model format quantizes bigram weights to 8-bit ints
 (``round(count / max * 255)`` with a high-byte ``count >= 300`` rescue at
 weight 1), and the rare-bigram study closed with the finding that this
 flattening is what leaves the sparse-evidence xfails irreducible.  This
@@ -21,7 +21,7 @@ Arms:
    nothing).
 * ``float``    — unrounded ``count / max * 255`` per bigram.  The ceiling.
 * ``sqrt8``    — ``round(255 * sqrt(count / max))``, floored at 1: an 8-bit
-   companding curve on the shipped support set.  Integer weights in the v2
+   companding curve on the shipped support set.  Integer weights in the v3
    byte layout, so this arm is directly shippable via a train.py change
    alone.  sqrt lifts the low end enough to separate the rescued pairs
    without a rescue rule (count 300 -> weight 3).
@@ -220,7 +220,9 @@ def _apply_patch(
     call time, so patching the module and clearing caches suffices.  The
     ``zero`` arm exists to prove this list is complete.
     """
-    m._load_models_data = lambda: (tables, norms)  # noqa: SLF001
+    store = m._ModelStore(tables, norms)  # noqa: SLF001
+    store.tables = tables
+    m._load_models_data = lambda: store  # noqa: SLF001
     for cached in (m.get_enc_index, m._get_model_norms):  # noqa: SLF001
         if hasattr(cached, "cache_clear"):
             cached.cache_clear()

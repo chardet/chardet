@@ -7,7 +7,12 @@ annotations.
 
 import warnings
 
-from chardet._utils import DEFAULT_MAX_BYTES, EVIDENCE_CAP_BYTES, decodes_without_error
+from chardet._utils import (
+    DEFAULT_MAX_BYTES,
+    EVIDENCE_CAP_BYTES,
+    decodes_without_error,
+    scoring_window,
+)
 from chardet.enums import EncodingEra
 from chardet.pipeline import (
     _NONE_RESULT,
@@ -166,7 +171,8 @@ def _count_distinct_kana(data: bytes, enc: EncodingInfo) -> int:
 
     Only the part that statistical scoring reads is counted.
     """
-    chars = set(data[:_STAT_SCORE_MAX_BYTES].decode(enc.name, "ignore"))
+    window = scoring_window(data, _STAT_SCORE_MAX_BYTES)
+    chars = set(window.decode(enc.name, "ignore"))
     return sum(1 for ch in chars if "\u3041" <= ch <= "\u30fa")
 
 
@@ -263,7 +269,7 @@ def _score_structural_candidates(
     single_byte = tuple(e for e in valid_candidates if not e.is_multibyte_cjk)
     results = list(
         score_candidates(
-            data[:_STAT_SCORE_MAX_BYTES],
+            scoring_window(data, _STAT_SCORE_MAX_BYTES),
             (*valid_mb, *single_byte),
             full_ranking=full_ranking,
         )
@@ -509,7 +515,7 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
     # Stage 3: Statistical scoring for all remaining candidates.
     # Bigram models converge quickly and don't benefit from scanning
     # beyond 16 KB — cap the data to avoid unnecessary work on large files.
-    stat_data = evidence[:_STAT_SCORE_MAX_BYTES]
+    stat_data = scoring_window(evidence, _STAT_SCORE_MAX_BYTES)
     results = list(
         score_candidates(stat_data, tuple(valid_candidates), full_ranking=full_ranking)
     )
