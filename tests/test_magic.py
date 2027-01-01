@@ -260,6 +260,20 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.mime_type == expected_mime
 
 
+@pytest.mark.parametrize("version", [1, 2, 5])
+def test_detect_classic_netcdf(version: int) -> None:
+    # First 16 bytes of an empty file written by netCDF-C.
+    data = b"CDF" + bytes([version]) + b"\x00" * 12
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/x-netcdf"
+
+
+def test_netcdf_needs_a_known_version() -> None:
+    assert detect_magic(b"CDF is a cumulative distribution function.") is None
+    assert detect_magic(b"CDF\x04" + b"\x00" * 12) is None
+
+
 @pytest.mark.parametrize("engine", [b"Standard Jet DB", b"Standard ACE DB"])
 def test_detect_access_database_is_not_a_font(engine: bytes) -> None:
     data = b"\x00\x01\x00\x00" + engine + b"\x00\x01\x00\x00\x00" + bytes(512)
