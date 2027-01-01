@@ -152,6 +152,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     (b"ARROW1" + b"\x00" * 8, "Magic (41 52 52 4f 57 31)", "Documents & Data"),
     (b"PAR1" + b"\x00" * 8, "Magic (50 41 52 31)", "Documents & Data"),
+    (
+        b"CDF\x01" + b"\x00" * 12,
+        "Magic (43 44 46 followed by 01, 02, or 05)",
+        "Documents & Data",
+    ),
     (b"glTF" + b"\x00" * 8, "Magic (67 6c 54 46)", "Documents & Data"),
     (b"TZif2" + b"\x00" * 15, "Magic (54 5a 69 66)", "Documents & Data"),
     (
@@ -167,6 +172,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     (b"bplist00", "Magic (bplist00)", "Documents & Data"),
     (b"\xde\x12\x04\x95" + b"\x00" * 8, "Magic (de 12 04 95)", "Documents & Data"),
+    (
+        bytes.fromhex("3cb86418caef9c95cd211cbf60a1bddd"),
+        "Magic (3c b8 64 18 ca ef 9c 95)",
+        "Documents & Data",
+    ),
     (b"NIBArchive\x01\x00\x00\x00", "Magic (NIBArchive)", "Documents & Data"),
     (b"\x89HDF\r\n\x1a\n", "Magic (89 48 44 46)", "Documents & Data"),
     (b"\x93NUMPY", "Magic (93 4e 55 4d 50 59)", "Documents & Data"),

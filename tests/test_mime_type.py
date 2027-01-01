@@ -120,6 +120,10 @@ _FILES_THAT_READ_AS_UTF16 = {
     "application/x-numpy-data": b"\x93NUMPY\x01\x00v\x00"
     + b"{'descr': '<f8', 'fortran_order': False, 'shape': (0,), }".ljust(117)
     + b"\n",
+    # What lrelease writes for a Hungarian translation with no messages yet.
+    "application/x-qt-translation": bytes.fromhex(
+        "3cb86418caef9c95cd211cbf60a1bddda7000000026875"
+    ),
 }
 
 

@@ -84,6 +84,10 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"\x00\x01\x00\x00Standard ACE DB", "application/x-msaccess"),
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
+    # NetCDF classic, 64-bit offset and 64-bit data (CDF-1, CDF-2, CDF-5).
+    (b"CDF\x01", "application/x-netcdf"),
+    (b"CDF\x02", "application/x-netcdf"),
+    (b"CDF\x05", "application/x-netcdf"),
     (b"glTF", "model/gltf-binary"),
     # Compiled time zone data, as in /usr/share/zoneinfo (RFC 9636)
     (b"TZif", "application/tzif"),
@@ -94,6 +98,11 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # Compiled gettext catalog (.mo), little-endian and big-endian
     (b"\xde\x12\x04\x95", "application/x-gettext-translation"),
     (b"\x95\x04\x12\xde", "application/x-gettext-translation"),
+    # Compiled Qt translation (.qm)
+    (
+        b"\x3c\xb8\x64\x18\xca\xef\x9c\x95\xcd\x21\x1c\xbf\x60\xa1\xbd\xdd",
+        "application/x-qt-translation",
+    ),
     # Compiled Interface Builder file: the letters also start ordinary text,
     # so the version number after them, always 1, has to match too
     (b"NIBArchive\x01\x00\x00\x00", "application/x-nib"),
@@ -303,8 +312,6 @@ _ZIP_FILENAME_PREFIXES: tuple[tuple[bytes, str], ...] = (
 # These are complete entry names, not directory prefixes.  A backup such as
 # AndroidManifest.xml.bak is not the APK's manifest.
 _ZIP_FILENAMES: dict[bytes, str] = {
-    # Java
-    b"META-INF/MANIFEST.MF": "application/java-archive",
     # EPUB
     b"META-INF/container.xml": "application/epub+zip",
 }
@@ -328,9 +335,12 @@ _AAR_MARKERS: frozenset[bytes] = frozenset(
     }
 )
 
+# The kinds from _android_entry_kind that settle which family a ZIP is in.
+_PACKAGE_MANIFESTS: frozenset[str] = frozenset({"manifest", "jar"})
+
 
 def _android_entry_kind(name: bytes) -> str | None:
-    """Name the Android package marker an entry is, if it is one."""
+    """Name the Android or Java package marker an entry is, if it is one."""
     if name in _AAR_MARKERS:
         return "aar"
     if name == b"R.txt":
@@ -341,6 +351,8 @@ def _android_entry_kind(name: bytes) -> str | None:
         return "apk"
     if name == _ANDROID_MANIFEST:
         return "manifest"
+    if name == b"META-INF/MANIFEST.MF":
+        return "jar"
     return None
 
 
@@ -352,7 +364,9 @@ def _android_package_mime(kinds: set[str]) -> str:
     apart from a library archive whose classes.jar starts past the limit, so
     it keeps the library answer.
     """
-    if "manifest" not in kinds or "aar" in kinds:
+    if "manifest" not in kinds:
+        return "application/java-archive" if "jar" in kinds else "application/zip"
+    if "aar" in kinds:
         return "application/zip"
     if "r_txt" in kinds and "apk" not in kinds:
         return "application/zip"
@@ -471,13 +485,13 @@ def _classify_zip(data: bytes) -> str:
         name = scan[name_start : name_start + name_len]
         flags = int.from_bytes(scan[idx + 6 : idx + 8], "little")
         # Android markers may appear in any order, so the manifest
-        # verdict waits for the whole scan.  Once a manifest is seen no
-        # other subtype may claim the archive either, since a signed APK
-        # also holds META-INF/MANIFEST.MF.
+        # verdict waits for the whole scan.  A signed APK can also have
+        # a JAR manifest, before or after any Android markers.  Once either
+        # manifest is seen, no other subtype may claim the archive.
         kind = _android_entry_kind(name)
         if kind is not None:
             android_kinds.add(kind)
-        elif "manifest" not in android_kinds:
+        elif android_kinds.isdisjoint(_PACKAGE_MANIFESTS):
             # Check filename prefixes
             for prefix, mime in _ZIP_FILENAME_PREFIXES:
                 if name.startswith(prefix):
@@ -492,7 +506,7 @@ def _classify_zip(data: bytes) -> str:
             if separator and directory.endswith(b".dist-info"):
                 return "application/x-wheel+zip"
         # EPUB and OpenDocument store an uncompressed "mimetype" entry.
-        if name == b"mimetype" and "manifest" not in android_kinds:
+        if name == b"mimetype" and android_kinds.isdisjoint(_PACKAGE_MANIFESTS):
             compression = int.from_bytes(scan[idx + 8 : idx + 10], "little")
             if compression == 0:  # stored (uncompressed)
                 content_start = name_start + name_len + extra_len

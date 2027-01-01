@@ -260,6 +260,20 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.mime_type == expected_mime
 
 
+@pytest.mark.parametrize("version", [1, 2, 5])
+def test_detect_classic_netcdf(version: int) -> None:
+    # First 16 bytes of an empty file written by netCDF-C.
+    data = b"CDF" + bytes([version]) + b"\x00" * 12
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/x-netcdf"
+
+
+def test_netcdf_needs_a_known_version() -> None:
+    assert detect_magic(b"CDF is a cumulative distribution function.") is None
+    assert detect_magic(b"CDF\x04" + b"\x00" * 12) is None
+
+
 @pytest.mark.parametrize("engine", [b"Standard Jet DB", b"Standard ACE DB"])
 def test_detect_access_database_is_not_a_font(engine: bytes) -> None:
     data = b"\x00\x01\x00\x00" + engine + b"\x00\x01\x00\x00\x00" + bytes(512)
@@ -728,7 +742,10 @@ def _portable_executable() -> bytes:
 def _jar() -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("META-INF/MANIFEST.MF", bytes(600))
+        # ZipInfo's date is always 1980.  Given only a name, writestr() uses the
+        # current time, which ends up in the test's name, and pytest-xdist stops
+        # when its workers disagree about that.
+        archive.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"), bytes(600))
     return buffer.getvalue()
 
 
@@ -850,18 +867,27 @@ class TestZipSubtypeDetection:
         assert result is not None
         assert result.mime_type == "application/vnd.android.package-archive"
 
-    def test_signed_apk_is_not_a_jar(self) -> None:
-        """A signed APK also holds META-INF/MANIFEST.MF; it stays an APK."""
-        data = (
-            _make_zip_local_entry(b"AndroidManifest.xml", b"\x00" * 20)
-            + _make_zip_local_entry(b"classes.dex", b"dex\n035\x00" + b"\x00" * 20)
-            + _make_zip_local_entry(
-                b"META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\r\n"
-            )
-        )
-        result = detect_magic(data)
-        assert result is not None
-        assert result.mime_type == "application/vnd.android.package-archive"
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            ["AndroidManifest.xml", "classes.dex", "META-INF/MANIFEST.MF"],
+            ["META-INF/MANIFEST.MF", "AndroidManifest.xml", "classes.dex"],
+            ["classes.dex", "META-INF/MANIFEST.MF", "AndroidManifest.xml"],
+        ],
+    )
+    def test_signed_apk_is_not_a_jar(self, entries: list[str]) -> None:
+        """A signed APK stays an APK regardless of its JAR manifest's order."""
+        content = {
+            "AndroidManifest.xml": b"\x00" * 20,
+            "classes.dex": b"dex\n035\x00" + b"\x00" * 20,
+            "META-INF/MANIFEST.MF": b"Manifest-Version: 1.0\r\n",
+        }
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for name in entries:
+                archive.writestr(name, content[name])
+        result = chardet.detect(buffer.getvalue())
+        assert result["mime_type"] == "application/vnd.android.package-archive"
 
     @pytest.mark.parametrize(
         "entries",
@@ -869,6 +895,8 @@ class TestZipSubtypeDetection:
             # The layout the Android Gradle plugin writes: the manifest
             # first, then the library markers.
             [b"AndroidManifest.xml", b"R.txt", b"classes.jar"],
+            # A library with a JAR manifest in front
+            [b"META-INF/MANIFEST.MF", b"AndroidManifest.xml", b"classes.jar"],
             [b"R.txt", b"AndroidManifest.xml", b"classes.jar"],
             [b"classes.jar", b"AndroidManifest.xml"],
             # R.txt alone in the window: a library archive whose

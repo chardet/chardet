@@ -220,6 +220,11 @@ Unreleased
   (`Saifullah Fayyaz <https://github.com/SaifullahFayyaz12300>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#541 <https://github.com/chardet/chardet/pull/541>`_)
+- Compiled Qt translations (``.qm``) are now
+  ``application/x-qt-translation``.  Small ones used to come back as UTF-16
+  text.
+  (`firefly293 <https://github.com/firefly293>`_,
+  `#545 <https://github.com/chardet/chardet/pull/545>`_)
 - A ZIP with Python packages in a subfolder, like an AWS Lambda layer, no
   longer comes back as a wheel.
   (`Sangram More <https://github.com/metraflaxtech-png>`_,
@@ -236,6 +241,12 @@ Unreleased
   being reported as installable APKs.
   (`Khanhduy203 <https://github.com/Khanhduy203>`_,
   `#534 <https://github.com/chardet/chardet/pull/534>`_)
+- Signed APKs that start with a JAR manifest are now
+  ``application/vnd.android.package-archive`` instead of
+  ``application/java-archive``.
+  (`Ceylan Tao <https://github.com/Ceylan-T>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#543 <https://github.com/chardet/chardet/pull/543>`_)
 - The first few bytes of an MP4, MOV, HEIC, or AVIF file are now enough
   to recognize it.  When the input ended inside the ``ftyp`` box, it could
   come back as UTF-16 text.
