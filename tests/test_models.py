@@ -351,6 +351,30 @@ def test_read_models_truncated_tables(tmp_models_path: Path) -> None:
         read_models(tmp_models_path)
 
 
+def test_read_models_unterminated_table(tmp_models_path: Path) -> None:
+    """A table stream that lacks its end is corrupt, even if its size is declared."""
+    name = b"test/enc"
+    blob = zlib.compress(bytes(65536), 9)[:-1]
+    header = b"CMD3"
+    header += struct.pack("!I", 1)
+    header += struct.pack("!I", len(name)) + name
+    header += struct.pack("!dI", 0.0, len(blob))
+    tmp_models_path.write_bytes(header + blob)
+    with pytest.raises(ValueError, match=r"corrupt models\.bin"):
+        read_models(tmp_models_path)
+
+
+def test_corrupt_table_raises_when_its_encoding_is_used() -> None:
+    """A corrupt table must not affect other encodings, and must not be skipped."""
+    table = bytes(65536)
+    packed = {"bg/windows-1251": b"\xff\xff\xff", "fr/utf-8": zlib.compress(table)}
+    store = models_mod._ModelStore(packed, dict.fromkeys(packed, 0.0))
+    assert store.get_variants("utf-8") == [("fr", table, "fr/utf-8")]
+    for _ in range(2):
+        with pytest.raises(ValueError, match=r"corrupt models\.bin"):
+            store.get_variants("windows-1251")
+
+
 def test_roundtrip_matches_load_models(tmp_path: Path) -> None:
     """The production models.bin should roundtrip through the format module."""
     production_tables = models_mod.load_models()  # dict[str, bytes]
