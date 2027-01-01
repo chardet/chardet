@@ -326,8 +326,9 @@ validation, ASCII, binary detection, and escape-sequence presence --- are
 exact over every byte of the window, running at C-library scan speed.
 **Evidence caps** bound what the remaining stages read: candidate
 filtering, structural probing, and rank corrections converge on the
-first 256 KiB (262,144 bytes); statistical scoring on the first 16 KiB;
-language detection on the first 2 KiB. The caps are convergence bounds,
+first 256 KiB (262,144 bytes); statistical scoring on the first 16 KiB,
+or on 16 KiB of later text when those are pure ASCII and it has enough
+different characters; language detection on the first 2 KiB. The caps are convergence bounds,
 not correctness bounds --- more bytes were not changing those answers
 --- and they sit above the default window, so nothing on the rest of
 this page depends on them. One rank correction is switched off rather
