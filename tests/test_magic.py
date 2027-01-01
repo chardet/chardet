@@ -495,6 +495,79 @@ def test_short_signature_with_other_controls(suffix: bytes) -> None:
     assert result.mime_type == "audio/mpeg"
 
 
+@pytest.mark.parametrize(
+    ("text", "encoding"),
+    [
+        ("GIF89a is the header of an animated image.\n", "ascii"),
+        ("GIF87a\nGIF89a\nPNG\nJPEG\n", "ascii"),
+        ("GIF89a, GIF87a and PNG are image formats.\n", "ascii"),
+        ("%PDF-specific settings\n\\pdfcompresslevel=9\n", "ascii"),
+        ("ARROW1 is the magic string of an Arrow file.\n", "ascii"),
+        ("ARROW1 is the magic \u2014 see the Arrow docs for details.", "utf-8"),
+        ("bplist00 opens a binary property list.\n", "ascii"),
+        ("bplist00 f\u00fcr Anf\u00e4nger, kurz erkl\u00e4rt.\n", "cp1252"),
+        (
+            "!<arch>\nis how an ar archive starts, explained at some length"
+            " in this document.\n",
+            "ascii",
+        ),
+    ],
+)
+def test_long_signature_at_the_start_of_a_text(text: str, encoding: str) -> None:
+    """A text about a format can start with the format's signature."""
+    data = text.encode(encoding)
+    assert detect_magic(data) is None
+    result = chardet.detect(data)
+    assert result["mime_type"] == "text/plain"
+    assert result["encoding"] is not None
+    assert data.decode(result["encoding"]) == text
+
+
+@pytest.mark.parametrize(
+    ("data", "expected_mime"),
+    [
+        # Header, logical screen descriptor, trailer
+        (b"GIF89a\x01\x00\x01\x00\x00\x00\x00;", "image/gif"),
+        # Header, descriptor with a 2-color global color table, trailer
+        (b"GIF87a\x01\x00\x01\x00\x80\x00\x00" + b"\x00" * 6 + b";", "image/gif"),
+        # A stray byte where the first block should start
+        (b"GIF89a\x0a\x00\x0a\x00\x00\x00\x00\x01,", "image/gif"),
+        (b"%PDF-1.7\n1 0 obj\n(Hello)\nendobj\n%%EOF\n", "application/pdf"),
+        # Damaged versions
+        (b"%PDF- 1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n", "application/pdf"),
+        (b"%PDF-1,4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n", "application/pdf"),
+        (
+            b"ARROW1\x00\x00\xff\xff\xff\xff\x08\x00\x00\x00",
+            "application/vnd.apache.arrow.file",
+        ),
+        # The padding may hold any value
+        (
+            b"ARROW1\x01\x02\xff\xff\xff\xff\x08\x00\x00\x00",
+            "application/vnd.apache.arrow.file",
+        ),
+        (
+            b"!<arch>\nfile.txt/       0           0     0     100644  "
+            b"4         `\ndata",
+            "application/x-archive",
+        ),
+        (plistlib.dumps("hello", fmt=plistlib.FMT_BINARY), "application/x-bplist"),
+        (
+            plistlib.dumps("\u4f60\u597d" * 7, fmt=plistlib.FMT_BINARY),
+            "application/x-bplist",
+        ),
+        # Cut off before the first byte that tells the format from text
+        (b"GIF89a", "image/gif"),
+        (b"%PDF-", "application/pdf"),
+        (b"!<arch>\nfile.txt/       0  ", "application/x-archive"),
+        (b"bplist00Uhello", "application/x-bplist"),
+    ],
+)
+def test_long_signature_of_a_real_file(data: bytes, expected_mime: str) -> None:
+    result = detect_magic(data)
+    assert result is not None
+    assert result.mime_type == expected_mime
+
+
 _CONTROL_BYTES = [b"\x00", b"\x0b", b"\x0c", b"\x1b", b"\x7f"]
 
 
