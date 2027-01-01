@@ -27,6 +27,9 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # OpenEXR: the magic number, then the version byte, always 2
     (b"\x76\x2f\x31\x01\x02", "image/x-exr"),
     (b"qoif", "image/qoi"),
+    # Khronos KTX 1.1 and KTX 2.0 texture containers
+    (b"\xabKTX 11\xbb\r\n\x1a\n", "image/ktx"),
+    (b"\xabKTX 20\xbb\r\n\x1a\n", "image/ktx2"),
     (b"\xff\xd8\xff", "image/jpeg"),
     # JPEG XL: 12-byte container signature (must precede the 2-byte codestream)
     (

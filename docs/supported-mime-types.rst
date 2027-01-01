@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **116 MIME types** across binary and text
+chardet identifies **118 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -194,6 +194,10 @@ identified them, or default to ``text/plain``.
      - JPEG 2000 ftyp brand (jpx)
    * - ``image/jxl``
      - Magic (00 00 00 0c 4a 58 4c 20)
+   * - ``image/ktx``
+     - Magic (ab 4b 54 58 20 31 31 bb 0d 0a 1a 0a)
+   * - ``image/ktx2``
+     - Magic (ab 4b 54 58 20 32 30 bb 0d 0a 1a 0a)
    * - ``image/png``
      - Magic (89 50 4e 47)
    * - ``image/qoi``
