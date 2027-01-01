@@ -231,6 +231,10 @@ Unreleased
   ``application/octet-stream``.
   (`linhongyu510 <https://github.com/linhongyu510>`_,
   `#551 <https://github.com/chardet/chardet/pull/551>`_)
+- KTX and KTX2 textures are now ``image/ktx`` and ``image/ktx2`` instead of
+  ``application/octet-stream``.
+  (`XuJian <https://github.com/xujiantop-crypto>`_,
+  `#552 <https://github.com/chardet/chardet/pull/552>`_)
 - Microsoft Access databases are now ``application/x-msaccess`` instead of
   ``font/ttf``.
   (`Ahmed Maknoun <https://github.com/ahmedmaknoun-web>`_;
