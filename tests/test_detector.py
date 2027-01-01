@@ -1,6 +1,7 @@
 # tests/test_detector.py
 from __future__ import annotations
 
+import ctypes
 from array import array
 
 import pytest
@@ -104,6 +105,23 @@ def test_buffer_inputs_respect_max_bytes(chunk: memoryview | array[int]):
     assert detector.done
     assert detector._buffer == b"xabcd"
     assert detector._input_truncated
+
+
+@pytest.mark.parametrize("shape", [(2, 0), (0, 2)])
+def test_empty_multidimensional_buffer_preserves_state(shape: tuple[int, int]):
+    detector = UniversalDetector(max_bytes=3)
+    detector.feed(b"a")
+    rows, columns = shape
+    chunk = memoryview(((ctypes.c_ubyte * columns) * rows)())
+    detector.feed(chunk)  # ty: ignore[invalid-argument-type]
+    assert detector._buffer == b"a"
+    assert not detector.done
+    assert not detector._input_truncated
+
+    detector.feed(b"bc")
+    assert detector._buffer == b"abc"
+    assert detector.done
+    assert not detector._input_truncated
 
 
 def test_contiguous_buffer_exactly_fills_max_bytes():

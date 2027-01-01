@@ -138,7 +138,7 @@ class UniversalDetector:
                 pass  # Preserve support for sequences of byte values.
             else:
                 if view.c_contiguous:
-                    chunk = view.cast("B")
+                    chunk = view.cast("B") if view.nbytes else b""
         remaining = self._request.max_bytes - len(self._buffer)
         if remaining > 0:
             self._buffer.extend(chunk[:remaining])
