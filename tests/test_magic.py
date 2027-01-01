@@ -295,6 +295,27 @@ def test_netcdf_needs_a_known_version() -> None:
     assert detect_magic(b"CDF\x04" + b"\x00" * 12) is None
 
 
+@pytest.mark.parametrize(
+    ("signature", "expected_mime"),
+    [
+        (b"\xabKTX 11\xbb\r\n\x1a\n", "image/ktx"),
+        (b"\xabKTX 20\xbb\r\n\x1a\n", "image/ktx2"),
+    ],
+)
+def test_detect_ktx_textures(signature: bytes, expected_mime: str) -> None:
+    # 12-byte Khronos KTX 1.1 / KTX 2.0 identifier followed by header fields.
+    data = signature + b"\x00" * 64
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["confidence"] == 1.0
+    assert result["mime_type"] == expected_mime
+
+
+def test_ktx_rejects_unknown_version_or_plain_text() -> None:
+    assert detect_magic(b"\xabKTX 99\xbb\r\n\x1a\n" + b"\x00" * 64) is None
+    assert detect_magic(b"KTX 20 is a GPU texture container format.\n") is None
+
+
 @pytest.mark.parametrize("engine", [b"Standard Jet DB", b"Standard ACE DB"])
 def test_detect_access_database_is_not_a_font(engine: bytes) -> None:
     data = b"\x00\x01\x00\x00" + engine + b"\x00\x01\x00\x00\x00" + bytes(512)
