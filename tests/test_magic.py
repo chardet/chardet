@@ -260,9 +260,11 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.mime_type == expected_mime
 
 
-def test_detect_dds() -> None:
-    # First 16 bytes of a 64-by-64 RGB texture written by Pillow.
-    data = b"DDS " + struct.pack("<3I", 124, 0x100F, 64)
+@pytest.mark.parametrize("flags", [0x100F, 0], ids=["pillow", "no flags"])
+def test_detect_dds(flags: int) -> None:
+    # Start of a 64-by-64 RGB texture.  Pillow sets the flags, but Microsoft
+    # warns that some programs don't.
+    data = b"DDS " + struct.pack("<4I", 124, flags, 64, 64)
     result = chardet.detect(data)
     assert result["encoding"] is None
     assert result["mime_type"] == "image/vnd.ms-dds"

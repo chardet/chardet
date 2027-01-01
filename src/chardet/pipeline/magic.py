@@ -829,9 +829,10 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     ):
         return _make_result("application/x-pcapng")
 
-    # A TAR member named "DDS |" matches the signature. If the window
-    # includes the flags, four zero bytes there are padding, not DDS flags.
-    if data.startswith(_DDS_SIGNATURE) and data[8:12] != b"\x00" * 4:
+    # A TAR member named "DDS |" matches the signature, but has padding where
+    # an image has its flags, height and width.  The flags alone can be zero:
+    # not every program sets them.
+    if data.startswith(_DDS_SIGNATURE) and data[8:20] != b"\x00" * 12:
         return _make_result("image/vnd.ms-dds")
 
     # Fixed-offset magic numbers (all at offset 0)
