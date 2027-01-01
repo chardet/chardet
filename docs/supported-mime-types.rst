@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **118 MIME types** across binary and text
+chardet identifies **119 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -208,6 +208,8 @@ identified them, or default to ``text/plain``.
      - Magic (38 42 50 53)
    * - ``image/vnd.microsoft.icon``
      - Magic (00 00 01 00)
+   * - ``image/vnd.ms-dds``
+     - Magic (44 44 53 20 7c 00 00 00)
    * - ``image/webp``
      - RIFF subtype (WEBP)
    * - ``image/x-canon-cr3``

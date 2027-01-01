@@ -12,7 +12,7 @@ from chardet.pipeline.ascii import ansi_sequence_spans
 # (prefix_bytes, mime_type) — longest prefix first to avoid shorter prefixes
 # shadowing longer ones. All entries match at offset 0.
 # Formats with sub-type logic (ftyp, RIFF, FORM, ZIP) are handled separately,
-# and so is BMP, whose two-letter signature needs a header check.
+# and so are BMP and DDS, whose signatures need a header check.
 _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # Images
     (b"\x89PNG\r\n\x1a\n", "image/png"),
@@ -278,6 +278,9 @@ _FORM_SUBTYPES: dict[bytes, str] = {
     b"AIFF": "audio/aiff",
     b"AIFC": "audio/aiff",
 }
+
+# DirectDraw Surface: "DDS " followed by the 124-byte DDS_HEADER size.
+_DDS_SIGNATURE = b"DDS \x7c\x00\x00\x00"
 
 # BMP: "BM", the rest of the 14-byte file header, then a DIB header that
 # starts with its own size (little-endian uint32).  The two-letter
@@ -828,6 +831,12 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         _PCAPNG_BYTE_ORDERS, _PCAPNG_BYTE_ORDER_OFFSET
     ):
         return _make_result("application/x-pcapng")
+
+    # A TAR member named "DDS |" matches the signature, but has padding where
+    # an image has its flags, height and width.  The flags alone can be zero:
+    # not every program sets them.
+    if data.startswith(_DDS_SIGNATURE) and data[8:20] != b"\x00" * 12:
+        return _make_result("image/vnd.ms-dds")
 
     # Fixed-offset magic numbers (all at offset 0)
     for prefix, mime in _MAGIC_BY_FIRST_BYTE.get(data[0], ()):
