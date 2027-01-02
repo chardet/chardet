@@ -21,6 +21,35 @@ from chardet.pipeline.magic import (
 _JPEG2000 = b"\x00\x00\x00\x0cjP  \r\n\x87\n\x00\x00\x00\x14ftyp"
 
 
+def test_fits_primary_header() -> None:
+    """An empty astropy.io.fits.PrimaryHDU is 2880 printable ASCII bytes."""
+    cards = (
+        b"SIMPLE  =                    T / conforms to FITS standard",
+        b"BITPIX  =                    8 / array data type",
+        b"NAXIS   =                    0 / number of array dimensions",
+        b"EXTEND  =                    T",
+        b"END",
+    )
+    data = b"".join(card.ljust(80) for card in cards).ljust(2880)
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/fits"
+
+
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n", b"\r"])
+def test_fits_cards_on_separate_lines(newline: bytes) -> None:
+    """A text dump can put BITPIX at byte 80 after a line break."""
+    first = b"SIMPLE  =                    T".ljust(80 - len(newline))
+    data = first + newline + b"BITPIX  =                    8"
+    assert chardet.detect(data)["encoding"] == "ascii"
+
+
+def test_fits_signature_in_text() -> None:
+    """A quoted first card alone is not a FITS file."""
+    data = b"SIMPLE  =                    T / conforms to FITS standard\n" * 2
+    assert chardet.detect(data)["encoding"] == "ascii"
+
+
 @pytest.mark.parametrize("comment", [b"", b"No files matched the export filter"])
 def test_empty_zip_archive(comment: bytes) -> None:
     """A ZIP with no members consists of its end-of-central-directory record."""

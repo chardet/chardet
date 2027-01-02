@@ -53,6 +53,7 @@ def is_binary(data: bytes, max_bytes: int = DEFAULT_MAX_BYTES) -> bool:
     :returns: ``True`` if the data is classified as binary.
     """
     data = data[:max_bytes]
+    data = data.rstrip(b"\x1a") or data
     if not data:
         return False
 
