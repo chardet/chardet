@@ -690,11 +690,13 @@ def test_detect_magic_bare_short_signature_is_text(signature: bytes) -> None:
     "lead",
     [b"\xef\xbb\xbf", b" ", b"\n", b"\r\n\r\n", b"\xef\xbb\xbf\r\n", b"\n" * 500],
 )
-def test_pdf_after_bom_or_white_space(lead: bytes) -> None:
-    """Some programs write a BOM or blank lines first, and PDF readers skip them."""
-    data = (
-        lead + b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<< /Type /Catalog >>\nendobj\n"
-    )
+@pytest.mark.parametrize("comment", [b"%\xe2\xe3\xcf\xd3\n", b""])
+def test_pdf_after_bom_or_white_space(lead: bytes, comment: bytes) -> None:
+    """Some programs write a BOM or blank lines first, and PDF readers skip them.
+
+    Most PDFs have a comment with non-ASCII bytes, but it is optional.
+    """
+    data = lead + b"%PDF-1.4\n" + comment + b"1 0 obj\n<< /Type /Catalog >>\nendobj\n"
     result = chardet.detect(data)
     assert result["encoding"] is None
     assert result["mime_type"] == "application/pdf"
@@ -712,6 +714,7 @@ def test_pdf_after_bom_or_white_space(lead: bytes) -> None:
         # Words that are also signatures
         b"old_moov.mp4\nnew_mdat.bin\n",
         b"new_mdat.bin\n",
+        b"\x1b[0mmoov is where a QuickTime file has its index\x1b[0m\n",
         b"true\n",
         b"true\x00false\x00" + b"true or false " * 20,
         b"RIFX is the big-endian RIFF\n",

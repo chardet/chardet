@@ -725,8 +725,6 @@ def _is_late_pdf(data: bytes) -> bool:
     """Return whether *data* is a PDF behind a UTF-8 BOM or white space.
 
     The whole header line has to match, because text can quote a header too.
-    A PDF behind a BOM only gets here if it is not valid UTF-8, since the BOM
-    stage comes first.
     """
     header = data[:_PDF_HEADER_SCAN].removeprefix(codecs.BOM_UTF8).lstrip()
     return (
@@ -854,7 +852,7 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         box_size = int.from_bytes(data[:4], "big")
         if 8 <= box_size <= max(len(data), _FTYP_MAX_TRUNCATED_BOX_SIZE):
             return _make_result(_classify_ftyp(data))
-    elif box_type in _QUICKTIME_ATOMS and count_deleted(data[:4], non_text_ascii):
+    elif box_type in _QUICKTIME_ATOMS and _has_binary_header(data[:4], non_text_ascii):
         return _make_result("video/quicktime")
 
     # EBML container — the DocType separates Matroska from WebM
