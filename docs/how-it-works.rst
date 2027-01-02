@@ -89,7 +89,8 @@ order:
    text, it is classified as binary (encoding ``None``). Control
    bytes that belong to ANSI escape sequences don't count, and neither do
    backspaces between text characters, which manual pages use for bold
-   and underlined text.
+   and underlined text. A Ctrl-Z at the very end doesn't count either:
+   it marks the end of the file in old DOS text.
 
 6. **Markup Charset** — Extracts explicit charset declarations from
    ``<meta charset="...">`` tags and ``http-equiv="Content-Type"``
@@ -122,8 +123,8 @@ order:
 
 7. **ASCII Check** — If every byte is printable ASCII, tab, newline,
    vertical tab, form feed, or carriage return, returns ``ascii`` at
-   confidence 1.0. Sparse null separators, up to 5% of the data, are
-   tolerated at 0.99.
+   confidence 1.0. Sparse null separators, up to 5% of the data, and
+   Ctrl-Z at the very end are tolerated at 0.99.
 
 8. **UTF-8 Validation** — Tests whether the data is valid UTF-8 by
    checking multi-byte sequence structure. UTF-8 has very distinctive
@@ -191,7 +192,7 @@ The confidence score (0.0 to 1.0) reflects how the result was determined:
 
 - **1.0** — BOM detected, pure ASCII, or a recognized binary file
   signature (encoding ``None`` with a specific ``mime_type``)
-- **0.99** — ASCII with sparse null separators
+- **0.99** — ASCII with sparse null separators or a Ctrl-Z at the end
 - **0.95** — Deterministic match (escape sequences, markup charset,
   BOM-less UTF-16/32, binary detection)
 - **0.80–0.99** — UTF-8 detection. Confidence scales with the proportion of

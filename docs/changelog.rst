@@ -59,6 +59,10 @@ Unreleased
   or underline, are text again instead of ``application/octet-stream``.
   (`Himavanth Karpurapu <https://github.com/himavanthkar>`_,
   `#533 <https://github.com/chardet/chardet/pull/533>`_)
+- Text that ends in Ctrl-Z, the end-of-file mark in old DOS files, is no
+  longer mistaken for binary, and plain ASCII files with one are ``ascii``.
+  (`BASIL K AJI <https://github.com/basil-k-aji-dev>`_,
+  `#555 <https://github.com/chardet/chardet/pull/555>`_)
 - Small gzip files no longer come back as UTF-16 text.  Their null bytes
   could pass for UTF-16, as ``hello world`` compressed with ``gzip`` did.
   (`Mark Colley <https://github.com/M-Colley>`_,
@@ -129,6 +133,12 @@ Unreleased
   of bytes, so it kept too much.
   (`Salaheddine Naslouby <https://github.com/naslouby-salahe>`_,
   `#548 <https://github.com/chardet/chardet/pull/548>`_)
+- ``UniversalDetector.feed()`` no longer raises ``ValueError`` for a NumPy
+  array once it has read ``max_bytes``, and an empty buffer fed then no
+  longer counts as cut-off input.
+  (`XuJian <https://github.com/xujiantop-crypto>`_;
+  `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#557 <https://github.com/chardet/chardet/pull/557>`_)
 - ``no_match_encoding="shift_jis"`` now comes back as ``SHIFT_JIS`` when
   nothing fits, instead of ``shift_jis_2004``.  The same goes for
   ``euc-jp``, ``big5``, and ``iso-2022-jp``.
@@ -143,6 +153,11 @@ Unreleased
   longer comes back as EBCDIC or a DOS code page.
   (`moon <https://github.com/gunU01>`_,
   `#530 <https://github.com/chardet/chardet/pull/530>`_)
+- Japanese text in half-width katakana, like bank transfer files and name
+  readings, is now ``CP932`` or ``shift_jis_2004`` once it has a few words.
+  It used to come back as Cyrillic or Chinese.
+  (`neconeco0306 <https://github.com/neconeco0306>`_,
+  `#558 <https://github.com/chardet/chardet/pull/558>`_)
 - Files that start with 16 KB or more of plain ASCII, like an SQL dump or a
   log, now get an encoding that fits the text after it, if that text has
   enough different non-ASCII characters.  Russian text in ``windows-1251``
@@ -245,6 +260,14 @@ Unreleased
   (`bishoe01 <https://github.com/bishoe01>`_;
   `Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
   `#553 <https://github.com/chardet/chardet/pull/553>`_)
+- FITS files are now ``application/fits``.  One with no image data, or with
+  only printable bytes, used to come back as ASCII text.
+  (`James Durup <https://github.com/james8464>`_,
+  `#554 <https://github.com/chardet/chardet/pull/554>`_)
+- Framed Snappy files (``.sz``) are now ``application/x-snappy-framed``
+  instead of ``application/octet-stream``.
+  (`baimo <https://github.com/baimocn>`_,
+  `#556 <https://github.com/chardet/chardet/pull/556>`_)
 - Microsoft Access databases are now ``application/x-msaccess`` instead of
   ``font/ttf``.
   (`Ahmed Maknoun <https://github.com/ahmedmaknoun-web>`_;
