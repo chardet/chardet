@@ -10,9 +10,8 @@ from chardet._unicode_scripts import BMP_SCRIPT_RUNS, SCRIPTS
 # sets of section 5.1 (Han with kana is Japanese, Han with Bopomofo is
 # Chinese, Han with Hangul is Korean), plus Latin in each of the three,
 # which is what the Highly Restrictive level of section 5.2 allows.
-# East Asian text is full of Latin, and its fullwidth letters have to be
-# shifted.  Each script joins the named sets beside its own, so a run of
-# Han and Hiragana still shares one.
+# East Asian text is full of Latin.  Each script joins the named sets
+# beside its own, so a run of Han and Hiragana still shares one.
 _AUGMENTED_SCRIPT_SETS: dict[str, tuple[str, ...]] = {
     "Latin": ("Hanb", "Jpan", "Kore"),
     "Han": ("Hanb", "Jpan", "Kore"),
@@ -29,14 +28,17 @@ _SHARED_SCRIPTS: frozenset[str] = frozenset({"Common", "Inherited"})
 
 @functools.cache
 def script_sets() -> tuple[bytes, tuple[int, ...]]:
-    """Build the lookup the single-script check reads.
+    """Build the lookup that tells whether characters are written together.
 
     Returns the script index of each UTF-16 code unit, and for each script
-    index the script sets it belongs to as a bit mask.  Units that carry
-    no script evidence get the mask of a shared script: ASCII, which
-    UTF-7 may encode inside a run of any script, and surrogates, whose
-    pairing ``_is_valid_utf7_b64`` checks itself.  ``Unknown`` (unassigned,
-    private use, noncharacters) gets no set at all.
+    index the script sets it belongs to as a bit mask.  Two characters go
+    together if their masks share a bit.
+
+    The mask is -1, which shares a bit with every script, for units that carry
+    no script evidence: punctuation, digits, combining marks, all of ASCII,
+    which is mixed into text of every script, and surrogates, whose pairing is
+    the caller's to check.  It is 0 for ``Unknown``: unassigned, private-use,
+    and noncharacter code points.
     """
     virtual: dict[str, int] = {}
     for names in _AUGMENTED_SCRIPT_SETS.values():

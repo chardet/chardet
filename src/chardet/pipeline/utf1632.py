@@ -69,6 +69,11 @@ _MIN_PRINTABLE_FRACTION = 0.7
 # for UTF-16 do.
 _MAX_SCRIPT_CHANGES = 0.2
 _MAX_UNKNOWN = 0.05
+# The text-quality score of a reading over either limit.  It is below every
+# other score, so the reading cannot win.  It still counts as a reading: the
+# data may well be binary, so the other byte order has to clear the quality
+# floor.
+_SCATTERED_QUALITY = -2.0
 
 # ASCII characters that settle the byte order when only one reading has them:
 # whitespace, and the punctuation whose byte-swapped twin is rare in real text
@@ -319,8 +324,19 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
     if len(marked) == 1 and not _has_many_controls(marked[0][2]):
         readings = marked
 
-    viable = len(readings)
-    best_encoding, best_quality, best_qualified = _best_reading(readings)
+    best_encoding: str | None = None
+    best_quality = _SCATTERED_QUALITY
+    best_qualified = False
+    viable = 0
+
+    for encoding, qualified, text in readings:
+        viable += 1
+        quality = _text_quality(text)
+        if quality > best_quality + (_QUALITY_TIE_MARGIN if viable > 1 else 0.0):
+            best_quality = quality
+            best_encoding = encoding
+            best_qualified = qualified
+
     if best_encoding is None:
         return None
 
@@ -345,30 +361,6 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
         )
 
     return None
-
-
-def _best_reading(
-    readings: list[tuple[str, bool, str]],
-) -> tuple[str | None, float, bool]:
-    """Return the encoding, quality, and null qualification of the best reading.
-
-    A reading with scattered scripts cannot win, but the caller still counts
-    it: when one byte order reads that way the data may well be binary, so the
-    other has to clear the quality floor.
-    """
-    best_encoding: str | None = None
-    best_quality = -2.0
-    best_qualified = False
-    margin = 0.0
-    for encoding, qualified, text in readings:
-        if not _has_scattered_scripts(text):
-            quality = _text_quality(text)
-            if quality > best_quality + margin:
-                best_quality = quality
-                best_encoding = encoding
-                best_qualified = qualified
-        margin = _QUALITY_TIE_MARGIN
-    return best_encoding, best_quality, best_qualified
 
 
 def _has_byte_order_marker(text: str) -> bool:
@@ -407,8 +399,10 @@ def _has_scattered_scripts(text: str) -> bool:
     change between words, as a list of languages does, so only neighboring
     letters are compared.
     """
-    unit_scripts, script_masks = script_sets()
     sample = text[:_TEXT_SAMPLE_CHARS]
+    if sample.isascii():
+        return False
+    unit_scripts, script_masks = script_sets()
     neighbors = 0
     changes = 0
     unknown = 0
@@ -475,12 +469,15 @@ def _text_quality(text: str, limit: int = _TEXT_SAMPLE_CHARS) -> float:
     * Space bonus: +0.1 when the sample contains at least one whitespace
       character and is longer than 20 characters.
     * Rejection: returns -1.0 if >10% control characters or >20% combining
-      marks (category ``M*``).
+      marks (category ``M*``), and :data:`_SCATTERED_QUALITY` if the text
+      mixes scripts the way random characters do.
     """
     sample = text[:limit]
     n = len(sample)
     if n == 0:  # pragma: no cover - callers always pass non-empty text
         return -1.0
+    if _has_scattered_scripts(sample):
+        return _SCATTERED_QUALITY
 
     letters = 0
     marks = 0

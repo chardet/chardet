@@ -39,7 +39,7 @@ A function in `chardet.pipeline.<name>` invoked by the **Orchestrator**. Statele
 Listed in execution order. Each stage's name matches its module in `chardet.pipeline/`.
 
 1. **BOM** — byte order mark detection. Confidence 1.0.
-2. **UTF-16/32 patterns** — null-byte patterns for BOM-less Unicode. A reading whose scripts change in the middle of words is binary data, not text. Yields to a file signature, since a small image or archive can have the same pattern.
+2. **UTF-16/32 patterns** — null-byte patterns for BOM-less Unicode. A UTF-16 reading whose scripts change in the middle of words is binary data, not text. Yields to a file signature, since a small image or archive can have the same pattern.
 3. **Escape sequences** — ISO-2022-JP/KR, HZ-GB-2312, UTF-7. Yields to a file signature (since 7-bit archives and binary formats can carry valid escape bytes) or a charset declaration.
 4. **Magic numbers** — 80+ binary file signatures (PNG, PDF, ZIP, etc.) plus ZIP-entry-name disambiguation for OOXML/EPUB.
 5. **Binary detection** — null-byte / control-char threshold for unrecognized binary. EBCDIC tab/newline controls do not count as binary evidence when the data is high-byte-dominated (plausibly EBCDIC text).
