@@ -76,6 +76,29 @@ def test_widen_kana_joins_the_sound_marks() -> None:
         ("ทุกคนมีสิทธิในการศึกษา", "tis-620"),
         # Too short to tell
         ("특별한", "cp949"),
+        # From here on, real text that only one of the rules turns down.
+        # Few letters from the lower half, and few from the upper one
+        ("Нова вкладка", "iso8859-5"),
+        ("ΣΕΛΉΝΗ ΕΊΝΑΙ", "iso8859-7"),
+        # Mostly in full width
+        ("アイスクリーム アンパン カレーパン ｱｲｽｸﾘｰﾑ ﾊﾟﾝﾀ", "cp932"),
+        # A sound mark after a kana that takes none, voiced and semi-voiced
+        ("ВНУТРІШНЯ ПОМИЛКА: Хибна команда %c", "iso8859-5"),
+        ("這次再不好好學", "gb18030"),
+        # A small YO after a small TSU
+        ("就為學好英文而痛苦著", "big5"),
+        # A small vowel
+        ("ΠΙΣΤΕΎΕΤΕ ΌΤΙ", "mac_greek"),
+        # A prolonged sound mark at the start of a word
+        ("ΑΠΌ ΤΟ ΌΝΕΙΡΟ. ΕΊΜΑΙ", "mac_greek"),
+        # A stop at the start of a word
+        ("ΜΠΟΡΕΊΤΕ ΝΑ ΓΡΆΨΕΤΕ Ό,ΤΙ", "mac_greek"),
+        # Kanji inside a katakana word
+        ("黑衣黑褲黑襪子", "gb18030"),
+        # A private use character
+        ("索票方式及觀影規則", "gb18030"),
+        # Too much punctuation
+        ("ΜΙΑ ΚΑΛΎΤΕΡΗ ΕΞΉΓΗΣΗ; ΝΟΜΊΖΩ,", "mac_greek"),
         # Full-width Japanese in EUC-JP
         ("領収証", "euc_jp"),
         ("日本語の文章です。", "cp932"),
@@ -106,3 +129,25 @@ def test_two_byte_text_that_spells_katakana_keeps_its_encoding(
     data = text.encode(encoding)
     assert widen_kana(data, _high_bytes(data)) is None
     assert chardet.detect(data, compat_names=False)["encoding"] == encoding
+
+
+def test_widen_kana_needs_eleven_letters() -> None:
+    eleven = "ｱｲｽｸﾘｰﾑ ﾊﾟﾝﾀ".encode("cp932")
+    assert widen_kana(eleven, _high_bytes(eleven)) is not None
+    ten = "ｱｲｽｸﾘｰﾑ ﾊﾟﾝ".encode("cp932")
+    assert widen_kana(ten, _high_bytes(ten)) is None
+
+
+@pytest.mark.parametrize("text", ["ﾅﾆﾇﾈﾉ ﾊﾋﾌﾍ ﾎﾏﾐﾑﾒ", "ｱｲｳｴｵ ｶｷｸｹ ｺｻｼｽｾ"])
+def test_widen_kana_needs_both_ends_of_the_range(text: str) -> None:
+    data = text.encode("cp932")
+    assert widen_kana(data, _high_bytes(data)) is None
+
+
+def test_half_width_katakana_counts_for_half_its_score() -> None:
+    data = _TRANSFERS.encode("cp932")
+    wide = widen_kana(data, _high_bytes(data))
+    assert wide is not None
+    confidence = chardet.detect(data, compat_names=False)["confidence"]
+    wide_confidence = chardet.detect(wide, compat_names=False)["confidence"]
+    assert confidence == pytest.approx(wide_confidence / 2, rel=0.1)

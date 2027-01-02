@@ -37,18 +37,12 @@ _MISSPELLED = re.compile(
     "|(?<![\uff73\uff78\uff7c\uff81-\uff84\uff8c\uff9e])[\uff67-\uff6b]"
     # a word that starts with a small TSU, a prolonged sound mark or an N
     "|(?<![\uff66-\uff9f])[\uff6f\uff70\uff9d]"
-    # a small TSU or a prolonged sound mark after a small TSU or an N
-    "|(?<=[\uff6f\uff9d])[\uff6f\uff70]"
     # a stop, a comma or a closing bracket before anything else
     "|(?<![^\\s])[\uff61\uff63-\uff65]"
     # a kanji in the middle of a katakana word
     "|(?<=[\uff66-\uff9f])[\u4e00-\u9fff]+(?=[\uff66-\uff9f])"
     # private use characters, and bytes that are no character
     "|[\ue000-\uf8ff\ufffd]"
-    # katakana inside a Latin word, or a single one at its edge
-    "|(?<=[A-Za-z])[\uff66-\uff9f]+(?=[A-Za-z])"
-    "|(?<=[A-Za-z])[\uff66-\uff9f](?![\uff66-\uff9f])"
-    "|(?<![\uff66-\uff9f])[\uff66-\uff9f](?=[A-Za-z])"
 )
 _MAX_MISSPELLED_SHARE = 0.02
 # Half-width punctuation per kana.  Thai consonants have these bytes.
