@@ -125,6 +125,9 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"\x00\x00\x00\x1cftyp" + b"mif1" + b"\x00" * 16, "image/heif"),
         (b"\x00\x00\x00\x1cftyp" + b"mif2" + b"\x00" * 16, "image/heif"),
         (b"\x00\x00\x00\x1cftyp" + b"msf1" + b"\x00" * 16, "image/heif-sequence"),
+        # The compact layout has the codec's brand in the version field
+        (b"\x00\x00\x00\x10ftypmif3avif\x00\x00\x04\x17mini", "image/avif"),
+        (b"\x00\x00\x00\x10ftypmif3\x00\x00\x00\x00", "image/heif"),
         # Canon CR3 raw photo
         (b"\x00\x00\x00\x18ftypcrx \x00\x00\x00\x01crx isom", "image/x-canon-cr3"),
         # Canon Cinema RAW Light video, which has the same brand
@@ -143,9 +146,14 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 12, "video/mp4"),
         (b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 20, "audio/mp4"),
         (b"\x00\x00\x00\x14ftypqt  " + b"\x00" * 8, "video/quicktime"),
+        # QuickTime without an ftyp box: small and large (500 MB)
+        (b"\x00\x01\x7fBmoov\x00\x00\x00lmvhd", "video/quicktime"),
+        (b"\x00\x0b*\x00mdatx\xf9\x08T", "video/quicktime"),
+        (b"\x1d\xcde\x00mdat\xff\xd8\xff\xe0", "video/quicktime"),
         (b"OggS" + b"\x00" * 10, "audio/ogg"),
         (b"fLaC" + b"\x00" * 10, "audio/flac"),
         (b"RIFF\x00\x00\x00\x00WAVE", "audio/wav"),
+        (b"RIFX\x00\x00\x1fdWAVEfmt ", "audio/wav"),
         (b"RF64\xff\xff\xff\xffWAVEds64", "audio/wav"),
         (b"RIFF\x00\x00\x00\x00AVI ", "video/x-msvideo"),
         (b"FORM\x00\x00\x00\x00AIFF", "audio/aiff"),
@@ -283,6 +291,10 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"OTTO" + b"\x00" * 8, "font/otf"),
         (b"ttcf\x00\x02\x00\x00\x00\x00\x00\x02", "font/collection"),
         (b"\x00\x01\x00\x00" + b"\x00" * 8, "font/ttf"),
+        # Old Mac fonts.  The second is the start of NISC18030.ttf, whose
+        # last field should be 16.
+        (b"true\x00\x0c\x00\x80\x00\x03\x00\x40", "font/ttf"),
+        (b"true\x00\x09\x00\x80\x00\x03\x00\x88", "font/ttf"),
     ],
     ids=lambda p: p if isinstance(p, str) else None,
 )
@@ -672,6 +684,51 @@ def test_detect_magic_bare_short_signature_is_text(signature: bytes) -> None:
     signature apart from a word.
     """
     assert detect_magic(signature) is None
+
+
+@pytest.mark.parametrize(
+    "lead",
+    [b"\xef\xbb\xbf", b" ", b"\n", b"\r\n\r\n", b"\xef\xbb\xbf\r\n", b"\n" * 500],
+)
+def test_pdf_after_bom_or_white_space(lead: bytes) -> None:
+    """Some programs write a BOM or blank lines first, and PDF readers skip them."""
+    data = (
+        lead + b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<< /Type /Catalog >>\nendobj\n"
+    )
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/pdf"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A PDF header that is quoted, unfinished, or too far down
+        b"\n%PDF-1.4 is the first line of an old PDF\n",
+        b"\n%PDF-1.x\n",
+        b"  %PDF-\n",
+        b"\nA PDF starts like this:\n%PDF-1.4\n",
+        b"\n" * 1100 + b"%PDF-1.4\n",
+        # Words that are also signatures
+        b"old_moov.mp4\nnew_mdat.bin\n",
+        b"new_mdat.bin\n",
+        b"true\n",
+        b"true\x00false\x00" + b"true or false " * 20,
+        b"RIFX is the big-endian RIFF\n",
+    ],
+)
+def test_text_near_a_signature_stays_text(text: bytes) -> None:
+    """Text that holds part of one of these signatures is still ASCII."""
+    assert detect_magic(text) is None
+    assert chardet.detect(text)["encoding"] == "ascii"
+
+
+def test_tar_member_named_like_a_quicktime_atom() -> None:
+    """A TAR starts with a file name, which can hold "mdat" at offset 4."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        archive.addfile(tarfile.TarInfo("new_mdat.bin"))
+    assert chardet.detect(buffer.getvalue())["mime_type"] == "application/x-tar"
 
 
 def test_detect_magic_ftyp_ascii_prefix_rejected() -> None:

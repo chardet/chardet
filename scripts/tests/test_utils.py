@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from utils import collect_test_files, normalize_language
+from utils import binary_mime_type, collect_test_files, normalize_language
 
 
 def test_normalize_language_iso_code():
@@ -44,16 +44,15 @@ def test_collect_test_files_structure(tmp_path: Path):
     assert results[0][2].name == "sample.txt"
 
 
-def test_collect_test_files_none_encoding(tmp_path: Path):
-    """'None-None' directory should produce Python None values."""
-    enc_dir = tmp_path / "None-None"
-    enc_dir.mkdir()
-    (enc_dir / "binary.bin").write_bytes(b"\x00\x01")
+def test_collect_test_files_binary(tmp_path: Path):
+    """Binary files have no encoding, and their folders name the MIME type."""
+    folder = tmp_path / "binary" / "image" / "png"
+    folder.mkdir(parents=True)
+    sample = folder / "sample.png"
+    sample.write_bytes(b"\x00\x01")
 
-    results = collect_test_files(tmp_path)
-    assert len(results) == 1
-    assert results[0][0] is None
-    assert results[0][1] is None
+    assert collect_test_files(tmp_path) == [(None, None, sample)]
+    assert binary_mime_type(sample) == "image/png"
 
 
 def test_collect_test_files_skips_non_dirs(tmp_path: Path):
