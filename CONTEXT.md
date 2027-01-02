@@ -15,6 +15,9 @@ A score in `[0.0, 1.0]` reflecting how the result was determined: 1.0 for BOM, 0
 **Binary** (the `encoding=None` case):
 A detection outcome where data is classified as not-text — null bytes, high control-character ratio, or a recognized binary file signature. Distinct from the **Binary detection stage** that produces it.
 
+**Binary sample**:
+A file in the test data that is not text, stored under the MIME type chardet should report for it. The right answer for its encoding is **Binary**, for chardet and for every detector it is compared with.
+
 ### Pipeline architecture
 
 **Pipeline**:
