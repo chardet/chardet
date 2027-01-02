@@ -1124,5 +1124,14 @@ def test_few_unknown_characters_are_still_utf16(encoding: str) -> None:
     """Text can hold an icon-font character, but not many."""
     line = "Settings \ue713 and more text about them. "
     assert chardet.detect(line.encode(encoding))["encoding"] == encoding
-    icons = "\ue713\ue714\ue715\ue716 Ok "
-    assert detect_utf1632_patterns(icons.encode(encoding)) is None
+    many = line * 4 + "\ue713" * 10
+    assert detect_utf1632_patterns(many.encode(encoding)) is None
+
+
+@pytest.mark.parametrize("text", ["Café\u0e44\u0e17\u0e22", "R = \u0661\u0660Ω "])
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_short_text_that_runs_scripts_together_is_utf16(
+    text: str, encoding: str
+) -> None:
+    """A name without a space, and a number in front of its unit."""
+    assert chardet.detect(text.encode(encoding))["encoding"] == encoding
