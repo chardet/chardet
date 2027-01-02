@@ -397,9 +397,9 @@ def _has_scattered_scripts(text: str) -> bool:
     Basic Multilingual Plane, so a Thai letter can be next to a Han one and a
     Cyrillic one.  Real text keeps to one script within a word.  It can still
     change between words, as a list of languages does, so only neighboring
-    letters are compared.  ASCII letters go with every script, but a pair of
-    them still counts as neighbors.  A digit can be next to a unit in another
-    script.
+    letters are compared.  ASCII and Greek letters go with every script, since a
+    formula can be in any language, but a pair of ASCII ones still counts as
+    neighbors.
     """
     sample = text[:_TEXT_SAMPLE_CHARS]
     if sample.isascii():
@@ -416,9 +416,11 @@ def _has_scattered_scripts(text: str) -> bool:
         if mask == 0:
             unknown += 1
             mask = -1
+        elif 0x370 <= code_point < 0x400:
+            mask = -1
         elif mask != -1 and previous != -1:
             neighbors += 1
-            if not (mask & previous or c.isdecimal() or previous_char.isdecimal()):
+            if not mask & previous:
                 changes += 1
         elif code_point < 128 and c.isalpha() and previous_char.isalpha():
             neighbors += 1

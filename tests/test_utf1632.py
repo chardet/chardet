@@ -1128,10 +1128,19 @@ def test_few_unknown_characters_are_still_utf16(encoding: str) -> None:
     assert detect_utf1632_patterns(many.encode(encoding)) is None
 
 
-@pytest.mark.parametrize("text", ["Café\u0e44\u0e17\u0e22", "R = \u0661\u0660Ω "])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Café\u0e44\u0e17\u0e22",
+        "R = \u0661\u0660Ω ",
+        "電圧ΔV=5",
+        "平均μと分散σ2\n",
+        "λ은 파장이다\n",
+    ],
+)
 @pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
 def test_short_text_that_runs_scripts_together_is_utf16(
     text: str, encoding: str
 ) -> None:
-    """A name without a space, and a number in front of its unit."""
+    """A name without a space, a unit, and the letters of a formula."""
     assert chardet.detect(text.encode(encoding))["encoding"] == encoding
