@@ -557,6 +557,14 @@ def test_text_that_starts_like_an_audio_frame(text: str, encoding: str) -> None:
     assert result["mime_type"] == "text/plain"
 
 
+def test_utf16_text_as_long_as_an_audio_frame() -> None:
+    """The second and third characters read as a frame size of 160 bytes."""
+    note = "看你老是加班到很晚，要注意休息。\nMeeting: 2026-01-01 12:00, room 204"
+    data = f"{note:79}\n".encode("utf-16-le")
+    assert len(data) == 160
+    assert chardet.detect(data)["encoding"] == "utf-16-le"
+
+
 @pytest.mark.parametrize("level", [0, 1, 6, 9])
 @pytest.mark.parametrize("size", [0, 20, 3000, 100_000])
 def test_zlib_stream(level: int, size: int) -> None:
@@ -587,6 +595,8 @@ def test_small_zlib_stream_of_a_big_file() -> None:
     data = zlib.compress(bytes(100_000))
     assert len(data) < 128
     assert chardet.detect(data)["mime_type"] == "application/zlib"
+    # More data after a stream that holds a lot
+    assert detect_magic(zlib.compress(bytes(1 << 20)) + b"koly" * 200) is None
 
 
 @pytest.mark.parametrize(("signature", "mime_type"), _MAGIC_NUMBERS)

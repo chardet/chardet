@@ -191,15 +191,19 @@ _MIN_WORD_WINDOW = 16
 # Where the first member's header ends in an ar archive, with "`\n".
 _AR_HEADER_END = 66
 
+# The sync word every frame of AC-3 and Enhanced AC-3 audio starts with.
+_AC3_SYNC = b"\x0b\x77"
+
 # Signatures whose bytes are also the first characters of plausible UTF-16
 # or UTF-32 text.  Every other signature would need the text to open with a
-# control character, a private-use one, or an unlikely run of CJK.  AC-3 and
-# zlib start with a common ideograph in UTF-16-LE, but are left out because
-# the check of what follows already keeps text from matching.
+# control character, a private-use one, or an unlikely run of CJK.  The zlib
+# ones start with an ideograph in UTF-16-LE too, but are left out because text
+# does not decompress.
 _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\xff\x0a",  # U+FF0A FULLWIDTH ASTERISK in UTF-16-BE
     b"\x1f\x8b",  # a CJK ideograph in UTF-16-LE, Greek in UTF-16-BE
     b"MZ",  # a CJK ideograph in either byte order
+    _AC3_SYNC,  # a CJK ideograph in UTF-16-LE, one of the most common
 )
 
 # The ICO and TrueType signatures are one letter in UTF-32 only.  In UTF-16
@@ -698,7 +702,6 @@ def _is_aac(data: bytes, non_text_ascii: bytes) -> bool:
 # AC-3 and Enhanced AC-3 share a sync word and have the version at the same
 # place.  AC-3 gives a bitrate, in kbit/s by half the frame size code, and the
 # bytes in a frame are that many times 4 at 48 kHz and 6 at 32 kHz.
-_AC3_SYNC = b"\x0b\x77"
 _AC3_BITRATES = (
     32, 40, 48, 56, 64, 80, 96, 112, 128, 160,
     192, 224, 256, 320, 384, 448, 512, 576, 640,
