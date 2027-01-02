@@ -1134,6 +1134,7 @@ def test_few_unknown_characters_are_still_utf16(encoding: str) -> None:
         "Café\u0e44\u0e17\u0e22",
         "R = \u0661\u0660Ω ",
         "電圧ΔV=5",
+        "抵抗10\u2126です",  # the ohm sign, not a capital omega
         "平均μと分散σ2\n",
         "λ은 파장이다\n",
     ],

@@ -69,6 +69,8 @@ _MIN_PRINTABLE_FRACTION = 0.7
 # for UTF-16 do.
 _MAX_SCRIPT_CHANGES = 0.2
 _MAX_UNKNOWN = 0.05
+# A Greek letter outside the Greek block
+_OHM_SIGN = 0x2126
 # The text-quality score of a reading over either limit.  It is below every
 # other score, so the reading cannot win.  It still counts as a reading: the
 # data may well be binary, so the other byte order has to clear the quality
@@ -416,7 +418,7 @@ def _has_scattered_scripts(text: str) -> bool:
         if mask == 0:
             unknown += 1
             mask = -1
-        elif 0x370 <= code_point < 0x400:
+        elif 0x370 <= code_point < 0x400 or code_point == _OHM_SIGN:
             mask = -1
         elif mask != -1 and previous != -1:
             neighbors += 1
