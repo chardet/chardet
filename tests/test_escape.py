@@ -933,3 +933,47 @@ def test_utf7_sip_service_leaves_other_runs_alone() -> None:
     assert detect(data)["encoding"] == "utf-7"
     # the same run behind anything else is still a shift
     assert detect("the letter \u0f65".encode("utf-7"))["encoding"] == "utf-7"
+
+
+@pytest.mark.parametrize(
+    "b64_bytes",
+    [
+        b"AOkA",  # 4 chars: 24 bits (8 trailing bits)
+        b"AOkAA",  # 5 chars: 30 bits (14 trailing bits)
+        b"AOkBA",  # 5 chars: non-zero 4th sextet hidden behind trailing 'A'
+        b"AOkAOgA",  # 7 chars: 42 bits (10 trailing bits)
+        b"AOkAOgAAA",  # 9 chars: 54 bits (6 trailing bits)
+        b"AOkAOgAAAA",  # 10 chars: 60 bits (12 trailing bits)
+    ],
+)
+def test_utf7_b64_rejects_superfluous_trailing_sextets(b64_bytes: bytes) -> None:
+    """RFC 2152 allows at most 4 trailing zero padding bits (one partial sextet)."""
+    assert not _is_valid_utf7_b64(b64_bytes)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"x +AOkA",
+        b"x +AOkAA",
+        b"x +AOkAOgA",
+        b"x +AOkAOgAAA",
+        b"x +AOkAOgAAAA",
+        b"ref +BBEA",
+        b"item +TgAA",
+    ],
+)
+def test_utf7_rejects_trailing_extra_sextet_at_eof(data: bytes) -> None:
+    """An illegal trailing Base64 sextet at EOF must not be detected as UTF-7.
+
+    ``decodes_without_error`` uses an incremental decoder with ``final=False``,
+    which defers the partial trailing character at EOF; without rejecting
+    ``padding_bits >= 6``, ``detect()`` reports ``utf-7`` at 0.95 confidence
+    even though ``data.decode("utf-7")`` raises ``UnicodeDecodeError``.
+    """
+    with pytest.raises(UnicodeDecodeError):
+        data.decode("utf-7")
+    assert detect_escape_encoding(data) is None
+    result = detect(data)
+    assert result["encoding"] == "ascii"
+    assert data.decode(result["encoding"]) == data.decode("ascii")
