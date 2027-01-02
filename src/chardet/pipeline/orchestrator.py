@@ -396,6 +396,12 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
             if declared is not None:
                 return [declared]
             return [bom_result]
+        # PDF readers skip a UTF-8 mark, and behind it a PDF that is all
+        # ASCII is valid UTF-8 too.
+        if bom_result.encoding == "utf-8-sig":
+            magic = detect_magic(data)
+            if magic is not None and magic.mime_type == "application/pdf":
+                return [magic]
         return [
             DetectionResult(
                 bom_result.encoding,

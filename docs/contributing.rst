@@ -48,6 +48,30 @@ dynamically parametrized from the test data via ``conftest.py``. CI
 requires 100% coverage, so a change that leaves a line uncovered fails
 there.
 
+The test data also has binary files, in ``tests/data/binary/``. Each one
+has to come back with ``encoding=None`` and the MIME type its folders
+name.
+
+Adding a File Format
+--------------------
+
+A new binary format needs a real file to test with, because a header
+typed from a specification can be wrong in the same way as the code. In
+the pull request, either attach a small file and say where it came from
+and what its license is, or give the command that writes one. We add it
+to `chardet/test-data <https://github.com/chardet/test-data>`_ under
+``binary/``, in folders named after its MIME type.
+
+Use the MIME type `IANA
+<https://www.iana.org/assignments/media-types/media-types.xhtml>`_ lists.
+If it has none, use the one ``file``, Apache Tika, or freedesktop.org
+already reports. Then add the format to
+``scripts/generate_mime_type_table.py`` and regenerate the table:
+
+.. code-block:: bash
+
+   uv run python scripts/generate_mime_type_table.py > docs/supported-mime-types.rst
+
 Linting and Formatting
 ----------------------
 
