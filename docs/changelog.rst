@@ -63,6 +63,11 @@ Unreleased
   longer mistaken for binary, and plain ASCII files with one are ``ascii``.
   (`BASIL K AJI <https://github.com/basil-k-aji-dev>`_,
   `#555 <https://github.com/chardet/chardet/pull/555>`_)
+- Small binary files, such as short zlib streams and tiny images, come back
+  as UTF-16 text much less often.  Text that changes script in the middle of
+  words the way random bytes do no longer counts as UTF-16.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#562 <https://github.com/chardet/chardet/pull/562>`_)
 - Small gzip files no longer come back as UTF-16 text.  Their null bytes
   could pass for UTF-16, as ``hello world`` compressed with ``gzip`` did.
   (`Mark Colley <https://github.com/M-Colley>`_,
@@ -268,6 +273,19 @@ Unreleased
   instead of ``application/octet-stream``.
   (`baimo <https://github.com/baimocn>`_,
   `#556 <https://github.com/chardet/chardet/pull/556>`_)
+- QuickTime files with no ``ftyp`` box are now ``video/quicktime``,
+  big-endian WAV files are ``audio/wav``, and TrueType fonts from old Macs
+  are ``font/ttf``, instead of ``application/octet-stream``.  AVIF files with
+  the compact ``mif3`` layout are ``image/avif`` instead of ``video/mp4``.
+  PDFs that start with a byte order mark or white space are
+  ``application/pdf``.  Some used to come back as text.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#561 <https://github.com/chardet/chardet/pull/561>`_)
+- AAC, AC-3, and Enhanced AC-3 audio, DjVu documents, and zlib streams now
+  have their own MIME types.  They used to come back as
+  ``application/octet-stream`` or as UTF-16 text.
+  (`Dan Blanchard <https://github.com/dan-blanchard>`_ via Claude,
+  `#563 <https://github.com/chardet/chardet/pull/563>`_)
 - Microsoft Access databases are now ``application/x-msaccess`` instead of
   ``font/ttf``.
   (`Ahmed Maknoun <https://github.com/ahmedmaknoun-web>`_;
