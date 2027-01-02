@@ -15,6 +15,19 @@ from chardet.output_names import PREFERRED_SUPERSET
 from chardet.pipeline import _NONE_RESULT, DetectionDict
 
 
+def _byte_chunk(byte_str: bytes | bytearray) -> bytes | bytearray | memoryview:
+    """View a C-contiguous buffer exporter as 1-D bytes, preserving sequences."""
+    if isinstance(byte_str, (bytes, bytearray)):
+        return byte_str
+    try:
+        view = memoryview(byte_str)
+    except TypeError:
+        return byte_str  # Preserve support for sequences of byte values.
+    if view.c_contiguous:
+        return view.cast("B") if view.nbytes else b""
+    return byte_str
+
+
 class UniversalDetector:
     """Streaming character encoding detector.
 
@@ -125,20 +138,12 @@ class UniversalDetector:
             # The buffer already holds max_bytes exactly, which the pipeline
             # cannot tell apart from an input that was max_bytes long; only
             # this flag says these bytes were cut off it.
-            if byte_str:
+            if not self._input_truncated and _byte_chunk(byte_str):
                 self._input_truncated = True
             return
         validate_bytes_like(byte_str)
         # Slice buffer exporters in bytes, regardless of their element size.
-        chunk: bytes | bytearray | memoryview = byte_str
-        if not isinstance(byte_str, (bytes, bytearray)):
-            try:
-                view = memoryview(byte_str)
-            except TypeError:
-                pass  # Preserve support for sequences of byte values.
-            else:
-                if view.c_contiguous:
-                    chunk = view.cast("B") if view.nbytes else b""
+        chunk = _byte_chunk(byte_str)
         remaining = self._request.max_bytes - len(self._buffer)
         if remaining > 0:
             self._buffer.extend(chunk[:remaining])

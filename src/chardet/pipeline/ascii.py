@@ -29,6 +29,7 @@ _MAX_NULL_FRACTION = 0.05
 _ESC = 0x1B
 _BEL = 0x07
 _BS = 0x08
+_EOF = b"\x1a"
 
 # Backspaces that go back over text: nroff writes bold as ``N\bN`` and
 # underlined as ``_\bN`` (``man ls > ls.txt`` on macOS and the BSDs), and
@@ -134,6 +135,10 @@ def detect_ascii(data: bytes) -> DetectionResult | None:
     # large non-ASCII inputs skip the counting pass entirely.
     if not data.isascii():
         return None
+    if data.endswith(_EOF):
+        if detect_ascii(data.rstrip(_EOF)) is None:
+            return None
+        return DetectionResult(encoding="ascii", confidence=0.99, language=None)
     if _ESC in data:
         spans = ansi_sequence_spans(data)
         if spans is None:
