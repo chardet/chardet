@@ -63,8 +63,19 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"MM\x00\x2a" + b"\x00" * 8, "Magic (4d 4d 00 2a)", "Images"),
     (b"II\x2a\x00" + b"\x00" * 8, "Magic (49 49 2a 00)", "Images"),
     (b"8BPS" + b"\x00" * 8, "Magic (38 42 50 53)", "Images"),
+    (b"DDS \x7c\x00\x00\x00", "Magic (44 44 53 20 7c 00 00 00)", "Images"),
     (b"\x76\x2f\x31\x01\x02" + b"\x00" * 8, "Magic (76 2f 31 01 02)", "Images"),
     (b"qoif" + b"\x00" * 8, "Magic (71 6f 69 66)", "Images"),
+    (
+        b"\xabKTX 11\xbb\r\n\x1a\n" + b"\x00" * 8,
+        "Magic (ab 4b 54 58 20 31 31 bb 0d 0a 1a 0a)",
+        "Images",
+    ),
+    (
+        b"\xabKTX 20\xbb\r\n\x1a\n" + b"\x00" * 8,
+        "Magic (ab 4b 54 58 20 32 30 bb 0d 0a 1a 0a)",
+        "Images",
+    ),
     (
         b"\x00\x00\x00\x0c\x4a\x58\x4c\x20\x0d\x0a\x87\x0a" + b"\x00" * 8,
         "Magic (00 00 00 0c 4a 58 4c 20)",
@@ -129,6 +140,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
         "Archives & Containers",
     ),
     # Magic numbers - Documents & Data
+    (
+        b"SIMPLE  =                    T".ljust(80) + b"BITPIX  = ",
+        "FITS header (SIMPLE and BITPIX)",
+        "Documents & Data",
+    ),
     (
         b"\x00" * 128 + b"DICM\x02\x00\x00\x00UL\x04\x00\xc4\x00\x00\x00",
         "DICM at offset 128",

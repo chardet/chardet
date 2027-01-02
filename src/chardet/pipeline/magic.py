@@ -12,7 +12,7 @@ from chardet.pipeline.ascii import ansi_sequence_spans
 # (prefix_bytes, mime_type) — longest prefix first to avoid shorter prefixes
 # shadowing longer ones. All entries match at offset 0.
 # Formats with sub-type logic (ftyp, RIFF, FORM, ZIP) are handled separately,
-# and so is BMP, whose two-letter signature needs a header check.
+# and so are BMP and DDS, whose signatures need a header check.
 _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # Images
     (b"\x89PNG\r\n\x1a\n", "image/png"),
@@ -27,6 +27,9 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # OpenEXR: the magic number, then the version byte, always 2
     (b"\x76\x2f\x31\x01\x02", "image/x-exr"),
     (b"qoif", "image/qoi"),
+    # Khronos KTX 1.1 and KTX 2.0 texture containers
+    (b"\xabKTX 11\xbb\r\n\x1a\n", "image/ktx"),
+    (b"\xabKTX 20\xbb\r\n\x1a\n", "image/ktx2"),
     (b"\xff\xd8\xff", "image/jpeg"),
     # JPEG XL: 12-byte container signature (must precede the 2-byte codestream)
     (
@@ -215,6 +218,12 @@ _JPEG2000_BRANDS: dict[bytes, str] = {
     b"mjp2": "video/mj2",
 }
 
+# RFC 4047 registers the first 30 bytes. Since they are all printable,
+# also require BITPIX at the start of the second 80-byte header card.
+_FITS_SIGNATURE = b"SIMPLE  =                    T"
+_FITS_CARD_SIZE = 80
+_FITS_CARD_BYTES = bytes(range(32, 127))
+
 # pcapng opens with four line-ending bytes, which text can do too.  The
 # byte-order mark at offset 8 settles it.
 _PCAPNG_SIGNATURE = b"\n\r\r\n"
@@ -275,6 +284,9 @@ _FORM_SUBTYPES: dict[bytes, str] = {
     b"AIFF": "audio/aiff",
     b"AIFC": "audio/aiff",
 }
+
+# DirectDraw Surface: "DDS " followed by the 124-byte DDS_HEADER size.
+_DDS_SIGNATURE = b"DDS \x7c\x00\x00\x00"
 
 # BMP: "BM", the rest of the 14-byte file header, then a DIB header that
 # starts with its own size (little-endian uint32).  The two-letter
@@ -820,11 +832,26 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         brand = data[_JPEG2000_BRAND_OFFSET : _JPEG2000_BRAND_OFFSET + 4]
         return _make_result(_JPEG2000_BRANDS.get(brand, "image/jp2"))
 
+    # Text dumps can put BITPIX at the right offset too, but a FITS card
+    # contains only printable ASCII, with no line ending between cards.
+    if (
+        data.startswith(_FITS_SIGNATURE)
+        and data.startswith(b"BITPIX  = ", _FITS_CARD_SIZE)
+        and not data[:_FITS_CARD_SIZE].translate(None, _FITS_CARD_BYTES)
+    ):
+        return _make_result("application/fits")
+
     # pcapng — the first block's type and byte-order mark
     if data.startswith(_PCAPNG_SIGNATURE) and data.startswith(
         _PCAPNG_BYTE_ORDERS, _PCAPNG_BYTE_ORDER_OFFSET
     ):
         return _make_result("application/x-pcapng")
+
+    # A TAR member named "DDS |" matches the signature, but has padding where
+    # an image has its flags, height and width.  The flags alone can be zero:
+    # not every program sets them.
+    if data.startswith(_DDS_SIGNATURE) and data[8:20] != b"\x00" * 12:
+        return _make_result("image/vnd.ms-dds")
 
     # Fixed-offset magic numbers (all at offset 0)
     for prefix, mime in _MAGIC_BY_FIRST_BYTE.get(data[0], ()):

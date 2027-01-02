@@ -21,6 +21,35 @@ from chardet.pipeline.magic import (
 _JPEG2000 = b"\x00\x00\x00\x0cjP  \r\n\x87\n\x00\x00\x00\x14ftyp"
 
 
+def test_fits_primary_header() -> None:
+    """An empty astropy.io.fits.PrimaryHDU is 2880 printable ASCII bytes."""
+    cards = (
+        b"SIMPLE  =                    T / conforms to FITS standard",
+        b"BITPIX  =                    8 / array data type",
+        b"NAXIS   =                    0 / number of array dimensions",
+        b"EXTEND  =                    T",
+        b"END",
+    )
+    data = b"".join(card.ljust(80) for card in cards).ljust(2880)
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "application/fits"
+
+
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n", b"\r"])
+def test_fits_cards_on_separate_lines(newline: bytes) -> None:
+    """A text dump can put BITPIX at byte 80 after a line break."""
+    first = b"SIMPLE  =                    T".ljust(80 - len(newline))
+    data = first + newline + b"BITPIX  =                    8"
+    assert chardet.detect(data)["encoding"] == "ascii"
+
+
+def test_fits_signature_in_text() -> None:
+    """A quoted first card alone is not a FITS file."""
+    data = b"SIMPLE  =                    T / conforms to FITS standard\n" * 2
+    assert chardet.detect(data)["encoding"] == "ascii"
+
+
 @pytest.mark.parametrize("comment", [b"", b"No files matched the export filter"])
 def test_empty_zip_archive(comment: bytes) -> None:
     """A ZIP with no members consists of its end-of-central-directory record."""
@@ -260,6 +289,27 @@ def test_detect_magic_known_formats(data: bytes, expected_mime: str) -> None:
     assert result.mime_type == expected_mime
 
 
+@pytest.mark.parametrize("flags", [0x100F, 0], ids=["pillow", "no flags"])
+def test_detect_dds(flags: int) -> None:
+    # Start of a 64-by-64 RGB texture.  Pillow sets the flags, but Microsoft
+    # warns that some programs don't.
+    data = b"DDS " + struct.pack("<4I", 124, flags, 64, 64)
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["mime_type"] == "image/vnd.ms-dds"
+
+
+def test_dds_needs_the_header_size() -> None:
+    assert detect_magic(b"DDS | DirectDraw Surface") is None
+    assert detect_magic(b"DDS " + struct.pack("<I", 120)) is None
+
+
+def test_dds_prefix_in_a_partial_tar_header() -> None:
+    header = tarfile.TarInfo("DDS |").tobuf(format=tarfile.USTAR_FORMAT)
+    # Enough to see the ustar marker, too little to verify the checksum.
+    assert chardet.detect(header, max_bytes=263)["mime_type"] == "application/x-tar"
+
+
 @pytest.mark.parametrize("version", [1, 2, 5])
 def test_detect_classic_netcdf(version: int) -> None:
     # First 16 bytes of an empty file written by netCDF-C.
@@ -272,6 +322,27 @@ def test_detect_classic_netcdf(version: int) -> None:
 def test_netcdf_needs_a_known_version() -> None:
     assert detect_magic(b"CDF is a cumulative distribution function.") is None
     assert detect_magic(b"CDF\x04" + b"\x00" * 12) is None
+
+
+@pytest.mark.parametrize(
+    ("signature", "expected_mime"),
+    [
+        (b"\xabKTX 11\xbb\r\n\x1a\n", "image/ktx"),
+        (b"\xabKTX 20\xbb\r\n\x1a\n", "image/ktx2"),
+    ],
+)
+def test_detect_ktx_textures(signature: bytes, expected_mime: str) -> None:
+    # 12-byte Khronos KTX 1.1 / KTX 2.0 identifier followed by header fields.
+    data = signature + b"\x00" * 64
+    result = chardet.detect(data)
+    assert result["encoding"] is None
+    assert result["confidence"] == 1.0
+    assert result["mime_type"] == expected_mime
+
+
+def test_ktx_rejects_unknown_version_or_plain_text() -> None:
+    assert detect_magic(b"\xabKTX 99\xbb\r\n\x1a\n" + b"\x00" * 64) is None
+    assert detect_magic(b"KTX 20 is a GPU texture container format.\n") is None
 
 
 @pytest.mark.parametrize("engine", [b"Standard Jet DB", b"Standard ACE DB"])
@@ -767,6 +838,7 @@ def test_detect_magic_bm_tar_member_is_tar(name: bytes) -> None:
         "PAR1.csv",
         "icns/app.icns",
         "GGUF-notes.txt",
+        "DDS |",  # name padding supplies the zero bytes of the DDS header size
     ],
 )
 @pytest.mark.parametrize("archive_format", [tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT])
@@ -826,6 +898,7 @@ def _jar() -> bytes:
     ("data", "mime_type"),
     [
         (_portable_executable(), "application/vnd.microsoft.portable-executable"),
+        (b"DDS " + struct.pack("<3I", 124, 0x100F, 64), "image/vnd.ms-dds"),
         (b"\x7fELF\x02\x01\x01", "application/x-elf"),
         (b"%PDF-1.7\n%", "application/pdf"),
         (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR", "image/png"),
