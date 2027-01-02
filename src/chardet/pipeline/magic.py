@@ -90,6 +90,9 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     (b"\x00\x01\x00\x00Standard ACE DB", "application/x-msaccess"),
     (b"ARROW1", "application/vnd.apache.arrow.file"),
     (b"PAR1", "application/vnd.apache.parquet"),
+    # Apache Avro object container files open with this magic; the
+    # metadata map holding the schema and the sync marker follow it
+    (b"Obj\x01", "application/avro"),
     # NetCDF classic, 64-bit offset and 64-bit data (CDF-1, CDF-2, CDF-5).
     (b"CDF\x01", "application/x-netcdf"),
     (b"CDF\x02", "application/x-netcdf"),
