@@ -96,11 +96,11 @@ def test_build_exclusion_set_deduplicates_across_encodings(tmp_path: Path) -> No
     assert result.overlaps(text)
 
 
-def test_build_exclusion_set_skips_none_dir(tmp_path: Path) -> None:
-    """The None-None binary test directory is skipped."""
-    none_dir = tmp_path / "None-None"
-    none_dir.mkdir()
-    (none_dir / "culturax_00000.txt").write_bytes(b"\x00\x01\x02")
+def test_build_exclusion_set_skips_binary_dir(tmp_path: Path) -> None:
+    """The samples of binary formats are skipped."""
+    binary_dir = tmp_path / "binary" / "image" / "png"
+    binary_dir.mkdir(parents=True)
+    (binary_dir / "sample.png").write_bytes(b"\x00\x01\x02")
     result = build_exclusion_set(tmp_path)
     assert not result
 

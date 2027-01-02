@@ -221,28 +221,35 @@ def collect_test_files(
     Since all ISO 639-1 codes are two letters (no hyphens), we can reliably
     split on the last hyphen to separate encoding from language.
 
-    The binary test directory is named "None-None"; its encoding and language
-    are returned as Python ``None`` rather than the string ``"None"``.
+    Binary files are in "binary/{type}/{subtype}", named after the MIME type
+    that :func:`binary_mime_type` returns.  They have no encoding or language,
+    so both are ``None``.
     """
     test_files: list[tuple[str | None, str | None, Path]] = []
     for encoding_dir in sorted(data_dir.iterdir()):
         if not encoding_dir.is_dir():
             continue
+        if encoding_dir.name == "binary":
+            test_files.extend(
+                (None, None, filepath)
+                for filepath in sorted(encoding_dir.glob("*/*/*"))
+                if filepath.is_file()
+            )
+            continue
         parts = encoding_dir.name.rsplit("-", 1)
         if len(parts) != 2:
             continue
-        encoding_name: str | None = parts[0]
-        language: str | None = parts[1]
-        if encoding_name == "None":
-            encoding_name = None
-        if language == "None":
-            language = None
         test_files.extend(
-            (encoding_name, language, filepath)
+            (parts[0], parts[1], filepath)
             for filepath in sorted(encoding_dir.iterdir())
             if filepath.is_file()
         )
     return test_files
+
+
+def binary_mime_type(filepath: Path) -> str:
+    """Return the MIME type that a binary test file's folders name."""
+    return f"{filepath.parent.parent.name}/{filepath.parent.name}"
 
 
 def build_benchmark_parser(description: str) -> argparse.ArgumentParser:

@@ -18,7 +18,8 @@ order:
    decode is passed over. A charset declaration behind a UTF-8, UTF-16, or
    UTF-32 mark doesn't change the encoding, but it does set the MIME type.
    The UTF-7 signature (``+/v8-``) is ASCII bytes, so it yields to a file
-   signature or a charset declaration like the answers in step 3.
+   signature or a charset declaration like the answers in step 3. A PDF behind
+   a UTF-8 mark is still a PDF.
 
 2. **UTF-16/32 Patterns** — Detects BOM-less UTF-16 and UTF-32 by
    analyzing null-byte patterns. Interleaved null bytes strongly indicate
@@ -31,6 +32,10 @@ order:
    too if they come within the first 8 characters, or if it also holds
    control characters: that is a zero-filled binary field, as in the header
    of a pickle.
+   So is one where letters from unrelated scripts sit next to each other,
+   like a Thai letter beside a Han one, or where more than 5% of the
+   characters are unassigned or private. The bytes of a small binary file
+   decode that way, while real text changes script between words.
    A small image or archive can have the same null pattern, so data that
    starts with one of the signatures in step 4 is reported as that file
    type instead.

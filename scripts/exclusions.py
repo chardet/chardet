@@ -267,7 +267,8 @@ def build_exclusion_set(test_data_dir: Path) -> ExclusionIndex:
     Iterates directories matching ``{encoding}-{language}`` and decodes
     each file using the encoding from the directory name.  All files are
     indexed — not just ``culturax_*`` — so any training source (web
-    corpora, artpacks) is protected from test overlap.
+    corpora, artpacks) is protected from test overlap.  The samples in
+    ``binary/`` hold no text, so they are left out.
     """
     index = ExclusionIndex()
 
@@ -283,11 +284,7 @@ def build_exclusion_set(test_data_dir: Path) -> ExclusionIndex:
         if len(parts) != 2:
             continue
 
-        encoding_name = parts[0]
-        if encoding_name == "None":
-            continue
-
-        codec = _get_codec(encoding_name)
+        codec = _get_codec(parts[0])
         if codec is None:
             continue
 

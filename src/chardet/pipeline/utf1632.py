@@ -13,10 +13,14 @@ import codecs
 import unicodedata
 
 from chardet.pipeline import ASCII_TEXT_BYTES, DETERMINISTIC_CONFIDENCE, DetectionResult
+from chardet.pipeline.scripts import script_sets
 from chardet.pipeline.utf8 import scan_utf8
 
 # How many bytes to sample for pattern analysis
 _SAMPLE_SIZE = 4096
+
+# How many characters of the decoded sample the text checks below read
+_TEXT_SAMPLE_CHARS = 500
 
 # A gap this close to the start of decoded text is a field in a binary header
 _HEADER_CHARS = 8
@@ -57,6 +61,21 @@ _QUALITY_TIE_MARGIN = 0.05
 # Minimum fraction of printable characters for a decoded sample to be
 # considered text rather than binary data.
 _MIN_PRINTABLE_FRACTION = 0.7
+
+# The most script changes in the middle of a word, as a share of neighboring
+# letters, and the most characters that are not assigned or are for private
+# use, as a share of the sample.  In 3,372 snippets of real text from 6 to 400
+# characters, no right answer goes over either.  Most binary files that pass
+# for UTF-16 do.
+_MAX_SCRIPT_CHANGES = 0.2
+_MAX_UNKNOWN = 0.05
+# A Greek letter outside the Greek block
+_OHM_SIGN = 0x2126
+# The text-quality score of a reading over either limit.  It is below every
+# other score, so the reading cannot win.  It still counts as a reading: the
+# data may well be binary, so the other byte order has to clear the quality
+# floor.
+_SCATTERED_QUALITY = -2.0
 
 # ASCII characters that settle the byte order when only one reading has them:
 # whitespace, and the punctuation whose byte-swapped twin is rare in real text
@@ -308,7 +327,7 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
         readings = marked
 
     best_encoding: str | None = None
-    best_quality = -2.0
+    best_quality = _SCATTERED_QUALITY
     best_qualified = False
     viable = 0
 
@@ -348,7 +367,7 @@ def _check_utf16(data: bytes) -> DetectionResult | None:
 
 def _has_byte_order_marker(text: str) -> bool:
     """Return True if *text* holds one of :data:`_BYTE_ORDER_MARKERS`."""
-    return not _BYTE_ORDER_MARKERS.isdisjoint(text[:500])
+    return not _BYTE_ORDER_MARKERS.isdisjoint(text[:_TEXT_SAMPLE_CHARS])
 
 
 def _has_many_controls(text: str) -> bool:
@@ -359,7 +378,7 @@ def _has_many_controls(text: str) -> bool:
     and right-to-left text carries direction marks.  The 10% matches the
     control cap in :func:`_text_quality`, which does count them.
     """
-    sample = text[:500]
+    sample = text[:_TEXT_SAMPLE_CHARS]
     controls = 0
     for c in sample:
         if _is_control(c):
@@ -371,6 +390,47 @@ def _is_control(c: str) -> bool:
     """Return True for a control or unassigned character, as counted above."""
     category = unicodedata.category(c)
     return category[0] == "C" and category != "Cf" and c not in "\n\r\t"
+
+
+def _has_scattered_scripts(text: str) -> bool:
+    """Return True if *text* mixes scripts the way random characters do.
+
+    The bytes of a small binary file decode to characters from all over the
+    Basic Multilingual Plane, so a Thai letter can be next to a Han one and a
+    Cyrillic one.  Real text keeps to one script within a word.  It can still
+    change between words, as a list of languages does, so only neighboring
+    letters are compared.  ASCII and Greek letters go with every script, since a
+    formula can be in any language, but a pair of ASCII ones still counts as
+    neighbors.
+    """
+    sample = text[:_TEXT_SAMPLE_CHARS]
+    if sample.isascii():
+        return False
+    unit_scripts, script_masks = script_sets()
+    neighbors = 0
+    changes = 0
+    unknown = 0
+    previous = -1
+    previous_char = ""
+    for c in sample:
+        code_point = ord(c)
+        mask = script_masks[unit_scripts[code_point]] if code_point < 0x10000 else -1
+        if mask == 0:
+            unknown += 1
+            mask = -1
+        elif 0x370 <= code_point < 0x400 or code_point == _OHM_SIGN:
+            mask = -1
+        elif mask != -1 and previous != -1:
+            neighbors += 1
+            if not mask & previous:
+                changes += 1
+        elif code_point < 128 and c.isalpha() and previous_char.isalpha():
+            neighbors += 1
+        previous = mask
+        previous_char = c
+    if changes > _MAX_SCRIPT_CHANGES * neighbors:
+        return True
+    return unknown > _MAX_UNKNOWN * len(sample)
 
 
 def _has_zero_filled_field(text: str) -> bool:
@@ -396,12 +456,12 @@ def _looks_like_text(text: str) -> bool:
         return False
     if _has_zero_filled_field(text):
         return False
-    sample = text[:500]
+    sample = text[:_TEXT_SAMPLE_CHARS]
     printable = sum(1 for c in sample if c.isprintable() or c in "\n\r\t")
     return printable / len(sample) > _MIN_PRINTABLE_FRACTION
 
 
-def _text_quality(text: str, limit: int = 500) -> float:
+def _text_quality(text: str, limit: int = _TEXT_SAMPLE_CHARS) -> float:
     """Score how much *text* looks like real human-readable content.
 
     Returns a score in the range [-1.0, ~1.6).  Higher values indicate
@@ -419,12 +479,15 @@ def _text_quality(text: str, limit: int = 500) -> float:
     * Space bonus: +0.1 when the sample contains at least one whitespace
       character and is longer than 20 characters.
     * Rejection: returns -1.0 if >10% control characters or >20% combining
-      marks (category ``M*``).
+      marks (category ``M*``), and :data:`_SCATTERED_QUALITY` if the text
+      mixes scripts the way random characters do.
     """
     sample = text[:limit]
     n = len(sample)
     if n == 0:  # pragma: no cover - callers always pass non-empty text
         return -1.0
+    if _has_scattered_scripts(sample):
+        return _SCATTERED_QUALITY
 
     letters = 0
     marks = 0

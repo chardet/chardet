@@ -15,6 +15,9 @@ A score in `[0.0, 1.0]` reflecting how the result was determined: 1.0 for BOM, 0
 **Binary** (the `encoding=None` case):
 A detection outcome where data is classified as not-text — null bytes, high control-character ratio, or a recognized binary file signature. Distinct from the **Binary detection stage** that produces it.
 
+**Binary sample**:
+A file in the test data that is not text, stored under the MIME type chardet should report for it. The right answer for its encoding is **Binary**, for chardet and for every detector it is compared with.
+
 ### Pipeline architecture
 
 **Pipeline**:
@@ -39,7 +42,7 @@ A function in `chardet.pipeline.<name>` invoked by the **Orchestrator**. Statele
 Listed in execution order. Each stage's name matches its module in `chardet.pipeline/`.
 
 1. **BOM** — byte order mark detection. Confidence 1.0.
-2. **UTF-16/32 patterns** — null-byte patterns for BOM-less Unicode. Yields to a file signature, since a small image or archive can have the same pattern.
+2. **UTF-16/32 patterns** — null-byte patterns for BOM-less Unicode. A UTF-16 reading whose scripts change in the middle of words is binary data, not text. Yields to a file signature, since a small image or archive can have the same pattern.
 3. **Escape sequences** — ISO-2022-JP/KR, HZ-GB-2312, UTF-7. Yields to a file signature (since 7-bit archives and binary formats can carry valid escape bytes) or a charset declaration.
 4. **Magic numbers** — 80+ binary file signatures (PNG, PDF, ZIP, etc.) plus ZIP-entry-name disambiguation for OOXML/EPUB.
 5. **Binary detection** — null-byte / control-char threshold for unrecognized binary. EBCDIC tab/newline controls do not count as binary evidence when the data is high-byte-dominated (plausibly EBCDIC text).

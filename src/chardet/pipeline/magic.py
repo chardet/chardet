@@ -5,6 +5,7 @@ this module is compiled with mypyc, which does not support PEP 563 string
 annotations.
 """
 
+import codecs
 import zlib
 
 from chardet._utils import count_deleted
@@ -283,7 +284,9 @@ _FILE_NAME_PREFIXES: tuple[bytes, ...] = tuple(
 # Where a DOS header keeps e_lfanew, the offset of the PE header.
 _E_LFANEW_OFFSET = 60
 
-# RIFF container subtypes — determined by bytes 8-11
+# RIFF container subtypes — determined by bytes 8-11.  RIFX is the same
+# container with big-endian numbers, and WAV files use it.
+_RIFF_SIGNATURES: tuple[bytes, ...] = (b"RIFF", b"RIFX")
 _RIFF_SUBTYPES: dict[bytes, str] = {
     b"WEBP": "image/webp",
     b"WAVE": "audio/wav",
@@ -455,7 +458,10 @@ _FTYP_HEIC_BRANDS: frozenset[bytes] = frozenset({b"heic", b"heix", b"heim", b"he
 _FTYP_HEIC_SEQUENCE_BRANDS: frozenset[bytes] = frozenset(
     {b"hevc", b"hevx", b"hevm", b"hevs"}
 )
-_FTYP_HEIF_BRANDS: frozenset[bytes] = frozenset({b"mif1", b"mif2"})
+_FTYP_HEIF_BRANDS: frozenset[bytes] = frozenset({b"mif1", b"mif2", b"mif3"})
+# The compact layout for small images has no list of brands.  Its major brand
+# is mif3, and the codec's brand goes in the version field after that.
+_FTYP_COMPACT_BRAND = b"mif3"
 _FTYP_HEIF_SEQUENCE_BRANDS: frozenset[bytes] = frozenset({b"msf1"})
 # Canon puts the "crx " brand on CR3 photos and on Cinema RAW Light video
 # (.crm).  The codec version string, at the same offset in both, differs.
@@ -468,6 +474,19 @@ _FTYP_3GPP_BRANDS: frozenset[bytes] = frozenset(
 )
 _FTYP_3GPP2_BRANDS: frozenset[bytes] = frozenset({b"3g2a", b"3g2b", b"3g2c"})
 _FTYP_QUICKTIME_BRANDS: frozenset[bytes] = frozenset({b"qt  "})
+
+# QuickTime files older than the ftyp box start with the movie's index or
+# with its data.  The size in bytes 0-3 starts with a control character.  Text
+# with one of these words at offset 4 does not, unless it is a color code:
+# "new_mdat.bin", or "foo" and "mdat.c" in a list separated by nulls.
+_QUICKTIME_ATOMS: frozenset[bytes] = frozenset({b"moov", b"mdat"})
+
+# Old Mac TrueType fonts start with "true", which is also a word.
+_MAC_TRUETYPE_SIGNATURE = b"true"
+
+# How much of the data to search for a PDF's header after a BOM or white
+# space, which PDF readers skip.
+_PDF_HEADER_SCAN = 1024
 
 # Java class file vs Mach-O fat binary — both start with \xca\xfe\xba\xbe.
 # Bytes 4-7 disambiguate: Mach-O fat stores nfat_arch (big-endian uint32,
@@ -813,6 +832,37 @@ def _has_valid_tar_header(data: bytes) -> bool:
     return checksum in (unsigned, unsigned - 256 * count_deleted(header, HIGH_BYTES))
 
 
+def _has_pdf_version(data: bytes) -> bool:
+    """Return whether a version like "1.7" follows the ``%PDF-`` *data* starts with."""
+    return data[5:6].isdigit() and data[6:7] == b"." and data[7:8].isdigit()
+
+
+def _is_late_pdf(data: bytes) -> bool:
+    """Return whether *data* is a PDF behind a UTF-8 BOM or white space.
+
+    The whole header line has to match, because text can quote a header too.
+    """
+    header = data[:_PDF_HEADER_SCAN].removeprefix(codecs.BOM_UTF8).lstrip()
+    return (
+        header.startswith(b"%PDF-")
+        and _has_pdf_version(header)
+        and header[8:9] in (b"\r", b"\n")
+    )
+
+
+def _is_mac_truetype(data: bytes) -> bool:
+    """Return whether a table count and its search range follow "true".
+
+    The search range is 16 times the largest power of two that is not above
+    the count.  The two fields after it are wrong in some real fonts.
+    """
+    if not data.startswith(_MAC_TRUETYPE_SIGNATURE) or len(data) < 8:
+        return False
+    tables = int.from_bytes(data[4:6], "big")
+    search_range = int.from_bytes(data[6:8], "big")
+    return tables > 0 and search_range == 16 << (tables.bit_length() - 1)
+
+
 def _signature_may_be_file_name(data: bytes) -> bool:
     """Return whether the signature *data* starts with may be a file name.
 
@@ -832,8 +882,7 @@ def _signature_may_be_file_name(data: bytes) -> bool:
             or count_deleted(data[:_TEXT_GATE_BYTES], _NON_TEXT_ASCII) == 0
         )
     if data.startswith(b"%PDF-"):
-        # A real PDF names its version next, like "1.7".
-        return not (data[5:6].isdigit() and data[6:7] == b"." and data[7:8].isdigit())
+        return not _has_pdf_version(data)
     return False
 
 
@@ -868,6 +917,36 @@ def _is_word_in_text(prefix: bytes, data: bytes, non_text_ascii: bytes) -> bool:
     return not _has_binary_header(data, non_text_ascii)
 
 
+def _classify_ftyp(data: bytes) -> str:
+    """Name the format of an ISO media file by the brand in its ftyp box."""
+    brand = data[8:12]
+    if brand in _FTYP_AVIF_BRANDS or (
+        brand == _FTYP_COMPACT_BRAND and data[12:16] in _FTYP_AVIF_BRANDS
+    ):
+        return "image/avif"
+    if brand in _FTYP_HEIC_BRANDS:
+        return "image/heic"
+    if brand in _FTYP_HEIC_SEQUENCE_BRANDS:
+        return "image/heic-sequence"
+    if brand in _FTYP_HEIF_BRANDS:
+        return "image/heif"
+    if brand in _FTYP_HEIF_SEQUENCE_BRANDS:
+        return "image/heif-sequence"
+    if brand == _FTYP_CR3_BRAND and not data.startswith(
+        _CRM_CODEC, _CANON_CODEC_OFFSET
+    ):
+        return "image/x-canon-cr3"
+    if brand in _FTYP_AUDIO_BRANDS:
+        return "audio/mp4"
+    if brand in _FTYP_3GPP_BRANDS:
+        return "video/3gpp"
+    if brand in _FTYP_3GPP2_BRANDS:
+        return "video/3gpp2"
+    if brand in _FTYP_QUICKTIME_BRANDS:
+        return "video/quicktime"
+    return "video/mp4"
+
+
 def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     """Check *data* for known binary file magic numbers."""
     if not data:
@@ -884,33 +963,17 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     # huge box sizes like 0x54686520 for "The ").  The box need not fit in
     # the window: a file prefix or a small max_bytes can cut it off after
     # the brand at bytes 8-11, which is all the classification reads.
-    if len(data) >= 12 and data[_FTYP_OFFSET : _FTYP_OFFSET + 4] == _FTYP_MARKER:
+    box_type = data[_FTYP_OFFSET : _FTYP_OFFSET + 4]
+    if box_type == _FTYP_MARKER and len(data) >= 12:
         box_size = int.from_bytes(data[:4], "big")
         if 8 <= box_size <= max(len(data), _FTYP_MAX_TRUNCATED_BOX_SIZE):
-            brand = data[8:12]
-            if brand in _FTYP_AVIF_BRANDS:
-                return _make_result("image/avif")
-            if brand in _FTYP_HEIC_BRANDS:
-                return _make_result("image/heic")
-            if brand in _FTYP_HEIC_SEQUENCE_BRANDS:
-                return _make_result("image/heic-sequence")
-            if brand in _FTYP_HEIF_BRANDS:
-                return _make_result("image/heif")
-            if brand in _FTYP_HEIF_SEQUENCE_BRANDS:
-                return _make_result("image/heif-sequence")
-            if brand == _FTYP_CR3_BRAND and not data.startswith(
-                _CRM_CODEC, _CANON_CODEC_OFFSET
-            ):
-                return _make_result("image/x-canon-cr3")
-            if brand in _FTYP_AUDIO_BRANDS:
-                return _make_result("audio/mp4")
-            if brand in _FTYP_3GPP_BRANDS:
-                return _make_result("video/3gpp")
-            if brand in _FTYP_3GPP2_BRANDS:
-                return _make_result("video/3gpp2")
-            if brand in _FTYP_QUICKTIME_BRANDS:
-                return _make_result("video/quicktime")
-            return _make_result("video/mp4")
+            return _make_result(_classify_ftyp(data))
+    elif (
+        box_type in _QUICKTIME_ATOMS
+        and data[0] < 0x20
+        and _has_binary_header(data[:4], non_text_ascii)
+    ):
+        return _make_result("video/quicktime")
 
     # EBML container — the DocType separates Matroska from WebM
     if (
@@ -920,7 +983,7 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         return _make_result("video/x-matroska")
 
     # RIFF container — check subtype at bytes 8-11
-    if data[:4] == b"RIFF" and len(data) >= 12:
+    if data[:4] in _RIFF_SIGNATURES and len(data) >= 12:
         subtype = _RIFF_SUBTYPES.get(data[8:12])
         if subtype is not None:
             return _make_result(subtype)
@@ -1024,6 +1087,14 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         )
         if dib_size in _BMP_DIB_HEADER_SIZES:
             return _make_result("image/bmp")
+
+    # TrueType from old Macs — "true" is a word, so check the table count
+    if _is_mac_truetype(data):
+        return _make_result("font/ttf")
+
+    # PDF — after a BOM or white space, where the table above does not look
+    if _is_late_pdf(data):
+        return _make_result("application/pdf")
 
     # Blender — the signature alone matches text, so check the whole
     # header (either layout, see _BLENDER_SIGNATURE) and the block code

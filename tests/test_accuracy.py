@@ -11,7 +11,12 @@ import warnings
 from pathlib import Path
 
 import pytest
-from utils import collect_test_files, get_data_dir, normalize_language
+from utils import (
+    binary_mime_type,
+    collect_test_files,
+    get_data_dir,
+    normalize_language,
+)
 
 import chardet
 from chardet.detector import UniversalDetector
@@ -100,7 +105,7 @@ def _make_params(
     test_files = collect_test_files(data_dir)
     params = []
     for enc, lang, fp in test_files:
-        test_id = f"{enc}-{lang}/{fp.name}"
+        test_id = fp.relative_to(data_dir).as_posix()
         marks = []
         if test_id in known_failures:
             marks.append(pytest.mark.xfail(reason="known accuracy gap"))
@@ -125,12 +130,13 @@ def test_detect(
     result = chardet.detect(data, encoding_era=EncodingEra.ALL, prefer_superset=True)
     detected = result["encoding"]
 
-    # Binary files: expect encoding=None
+    # Binary files: expect encoding=None and the MIME type their folders name
     if expected_encoding is None:
         assert detected is None, (
             f"expected binary (None), got={detected} "
             f"(confidence={result['confidence']:.2f}, file={test_file_path.name})"
         )
+        assert result["mime_type"] == binary_mime_type(test_file_path)
         return
 
     assert is_acceptable(data, expected_encoding, detected), (
