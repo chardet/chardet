@@ -138,7 +138,7 @@ class UniversalDetector:
             # The buffer already holds max_bytes exactly, which the pipeline
             # cannot tell apart from an input that was max_bytes long; only
             # this flag says these bytes were cut off it.
-            if not self._input_truncated and byte_str and _byte_chunk(byte_str):
+            if not self._input_truncated and _byte_chunk(byte_str):
                 self._input_truncated = True
             return
         validate_bytes_like(byte_str)

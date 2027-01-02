@@ -150,6 +150,22 @@ def test_nonempty_multidimensional_buffer_after_done_marks_truncation():
     assert detector._input_truncated is True
 
 
+class _NoTruthValue(array):
+    """A buffer that refuses bool(), like a NumPy array."""
+
+    def __bool__(self) -> bool:
+        msg = "The truth value of an array is ambiguous"
+        raise ValueError(msg)
+
+
+@pytest.mark.parametrize(("size", "truncated"), [(0, False), (2, True)])
+def test_buffer_without_a_truth_value_after_done(size: int, *, truncated: bool):
+    detector = UniversalDetector(max_bytes=4)
+    detector.feed(b"abcd")
+    detector.feed(_NoTruthValue("B", bytes(size)))  # ty: ignore[invalid-argument-type]
+    assert detector._input_truncated is truncated
+
+
 def test_contiguous_buffer_exactly_fills_max_bytes():
     detector = UniversalDetector(max_bytes=4)
     detector.feed(memoryview(b"abcd").cast("H"))  # ty: ignore[invalid-argument-type]
