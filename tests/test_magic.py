@@ -111,6 +111,10 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (_JPEG2000 + b"mjp2" + b"\x00" * 8, "video/mj2"),
         # cut off before the brand
         (_JPEG2000, "image/jp2"),
+        # DjVu
+        (b"AT&TFORM\x00\x00\x03\x96DJVUINFO", "image/vnd.djvu"),
+        (b"AT&TFORM\x00\x00\x03\x96DJVMINFO", "image/vnd.djvu"),
+        (b"AT&TFORM\x00\x00\x03\x96DJVIINFO", "image/vnd.djvu"),
         # ftyp-based images (AVIF, HEIC)
         (b"\x00\x00\x00\x1cftyp" + b"avif" + b"\x00" * 16, "image/avif"),
         (b"\x00\x00\x00\x1cftyp" + b"heic" + b"\x00" * 16, "image/heic"),
@@ -480,20 +484,6 @@ def test_detect_magic_mp3_rejects_other_data(data: bytes) -> None:
     assert detect_magic(data) is None
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "является обычным текстом на русском языке. Это простой текст.",
-        "явка обязательна",
-    ],
-)
-def test_russian_text_that_reads_as_an_mp3_frame(text: str) -> None:
-    """The first letters of these are a valid frame header in Windows-1251."""
-    result = chardet.detect(text.encode("cp1251"))
-    assert result["encoding"] == "Windows-1251"
-    assert result["mime_type"] == "text/plain"
-
-
 def _frames(header: str, length: int, count: int = 2) -> bytes:
     """Repeat an audio frame that starts with *header*."""
     return bytes.fromhex(header).ljust(length, b"\x00") * count
@@ -548,6 +538,12 @@ def test_audio_frames_reject_other_data(data: bytes) -> None:
 @pytest.mark.parametrize(
     ("text", "encoding"),
     [
+        # An MP3 frame header in Windows-1251
+        (
+            "является обычным текстом на русском языке. Это простой текст.",
+            "Windows-1251",
+        ),
+        ("явка обязательна", "Windows-1251"),
         # "яс" is an AAC sync word in Windows-1251, and the first character of
         # the last two is the AC-3 one in UTF-16-LE.
         ("ясно, что это обычный текст на русском языке.", "Windows-1251"),
@@ -566,7 +562,7 @@ def test_text_that_starts_like_an_audio_frame(text: str, encoding: str) -> None:
 def test_zlib_stream(level: int, size: int) -> None:
     """A whole stream, as in a loose Git object, or the start of a long one."""
     text = "".join(
-        f"line {i} of a file that is {i * i % 97} long\n" for i in range(size)
+        f"line {i} of a file that is {i * i % 97} long\n" for i in range(3000)
     )
     data = zlib.compress(text[:size].encode(), level)
     assert chardet.detect(data) == {
@@ -586,23 +582,11 @@ def test_zlib_rejects_other_data() -> None:
     assert detect_magic(whole[:30]) is None
 
 
-@pytest.mark.parametrize(
-    "text", ["x^2 + y^2 = z^2\n", "x^n\n", "x^2 is how you write a square. " * 30]
-)
-def test_text_that_starts_like_zlib(text: str) -> None:
-    assert detect_magic(text.encode()) is None
-    assert chardet.detect(text.encode())["encoding"] == "ascii"
-
-
-@pytest.mark.parametrize("subtype", [b"DJVU", b"DJVM", b"DJVI"])
-def test_djvu(subtype: bytes) -> None:
-    result = detect_magic(b"AT&TFORM\x00\x00\x03\x96" + subtype + b"INFO")
-    assert result is not None
-    assert result.mime_type == "image/vnd.djvu"
-
-
-def test_text_that_starts_like_djvu() -> None:
-    assert detect_magic(b"AT&TFORM 1099 is a tax document\n") is None
+def test_small_zlib_stream_of_a_big_file() -> None:
+    """A whole stream counts however short it is for what it holds."""
+    data = zlib.compress(bytes(100_000))
+    assert len(data) < 128
+    assert chardet.detect(data)["mime_type"] == "application/zlib"
 
 
 @pytest.mark.parametrize(("signature", "mime_type"), _MAGIC_NUMBERS)
@@ -694,6 +678,10 @@ def test_short_signature_with_other_controls(suffix: bytes) -> None:
         ("ARROW1 is the magic string of an Arrow file.\n", "ascii"),
         ("ARROW1 is the magic \u2014 see the Arrow docs for details.", "utf-8"),
         ("bplist00 opens a binary property list.\n", "ascii"),
+        ("x^2 + y^2 = z^2\n", "ascii"),
+        ("x^n\n", "ascii"),
+        ("x^2 is how you write a square. " * 30, "ascii"),
+        ("AT&TFORM 1099 is a tax document\n", "ascii"),
         ("bplist00 f\u00fcr Anf\u00e4nger, kurz erkl\u00e4rt.\n", "cp1252"),
         (
             "!<arch>\nis how an ar archive starts, explained at some length"

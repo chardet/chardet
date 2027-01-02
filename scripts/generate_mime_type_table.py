@@ -85,10 +85,10 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"\x00\x00\x01\x00" + b"\x00" * 8, "Magic (00 00 01 00)", "Images"),
     (b"icns" + b"\x00" * 8, "Magic (69 63 6e 73)", "Images"),
     (_JPEG2000 + b"jp2 ", "JPEG 2000 signature box", "Images"),
-    (b"AT&TFORM\x00\x00\x00\x00DJVU", "AT&TFORM subtype (DJVU, DJVM, DJVI)", "Images"),
     (_JPEG2000 + b"jpx ", "JPEG 2000 ftyp brand (jpx)", "Images"),
     (_JPEG2000 + b"jpm ", "JPEG 2000 ftyp brand (jpm)", "Images"),
     (_JPEG2000 + b"mjp2", "JPEG 2000 ftyp brand (mjp2)", "Video"),
+    (b"AT&TFORM\x00\x00\x00\x00DJVU", "AT&TFORM subtype (DJVU, DJVM, DJVI)", "Images"),
     # Magic numbers - Audio/Video
     (b"ID3" + b"\x00" * 10, "Magic (49 44 33)", "Audio"),
     (b"MThd" + b"\x00" * 10, "Magic (4d 54 68 64)", "Audio"),

@@ -193,7 +193,9 @@ _AR_HEADER_END = 66
 
 # Signatures whose bytes are also the first characters of plausible UTF-16
 # or UTF-32 text.  Every other signature would need the text to open with a
-# control character, a private-use one, or an unlikely run of CJK.
+# control character, a private-use one, or an unlikely run of CJK.  AC-3 and
+# zlib start with a common ideograph in UTF-16-LE, but are left out because
+# the check of what follows already keeps text from matching.
 _WIDE_TEXT_PREFIXES: tuple[bytes, ...] = (
     b"\xff\x0a",  # U+FF0A FULLWIDTH ASTERISK in UTF-16-BE
     b"\x1f\x8b",  # a CJK ideograph in UTF-16-LE, Greek in UTF-16-BE
@@ -288,7 +290,13 @@ _RIFF_SUBTYPES: dict[bytes, str] = {
 _FORM_SUBTYPES: dict[bytes, str] = {
     b"AIFF": "audio/aiff",
     b"AIFC": "audio/aiff",
+    # DjVu: a page, a document, and what its pages share
+    b"DJVU": "image/vnd.djvu",
+    b"DJVM": "image/vnd.djvu",
+    b"DJVI": "image/vnd.djvu",
 }
+# DjVu puts these letters in front of the container.
+_DJVU_PREFIX = b"AT&T"
 
 # DirectDraw Surface: "DDS " followed by the 124-byte DDS_HEADER size.
 _DDS_SIGNATURE = b"DDS \x7c\x00\x00\x00"
@@ -669,33 +677,22 @@ def _is_mp3(data: bytes, non_text_ascii: bytes) -> bool:
     )
 
 
-def _aac_frame_length(data: bytes, offset: int) -> int:
-    """Return the length of the ADTS frame of AAC audio at *offset*, or 0."""
-    if len(data) < offset + 7:
-        return 0
-    header = data[offset : offset + 7]
-    if (
-        header[0] != 0xFF
-        or header[1] & 0xF6 != 0xF0  # the rest of the sync word, and layer 0
-        or (header[2] >> 2) & 0x0F > 12  # reserved sample rate
-    ):
-        return 0
-    return (header[3] & 0x03) << 11 | header[4] << 3 | header[5] >> 5
-
-
 def _is_aac(data: bytes, non_text_ascii: bytes) -> bool:
     """Return whether *data* starts with AAC audio in ADTS frames.
 
     The sync word is also "яс" in Windows-1251, so the first frame has to end
     where the data does, or where a frame with the same settings starts.
     """
-    length = _aac_frame_length(data, 0)
-    if not length or not _has_binary_header(data, non_text_ascii):
+    if (
+        len(data) < 7
+        or data[0] != 0xFF
+        or data[1] & 0xF6 != 0xF0  # the rest of the sync word, and layer 0
+        or (data[2] >> 2) & 0x0F > 12  # reserved sample rate
+        or not _has_binary_header(data, non_text_ascii)
+    ):
         return False
-    return length == len(data) or (
-        _aac_frame_length(data, length) > 0
-        and data[length + 1 : length + 3] == data[1:3]
-    )
+    length = (data[3] & 0x03) << 11 | data[4] << 3 | data[5] >> 5
+    return length > 0 and (length == len(data) or data.startswith(data[:3], length))
 
 
 # AC-3 and Enhanced AC-3 share a sync word and have the version at the same
@@ -711,16 +708,10 @@ _EAC3_VERSION = 16
 
 
 def _ac3_frame_length(data: bytes) -> int:
-    """Return the length of the AC-3 or Enhanced AC-3 frame *data* starts with.
-
-    The answer is 0 if the header has a reserved value or another version.
-    """
-    version = data[5] >> 3
+    """Return the length of the AC-3 frame *data* starts with, or 0."""
     sample_rate = data[4] >> 6
-    if version == _EAC3_VERSION:
-        return 2 * ((data[2] & 0x07) << 8 | data[3]) + 2
     size_code = data[4] & 0x3F
-    if version != _AC3_VERSION or sample_rate == 3 or size_code >= 38:
+    if sample_rate == 3 or size_code >= 38:  # both reserved
         return 0
     bitrate = _AC3_BITRATES[size_code >> 1]
     if sample_rate == 1:  # 44.1 kHz, where every other frame has a padding word
@@ -736,23 +727,24 @@ def _classify_ac3(data: bytes) -> str | None:
     """
     if not data.startswith(_AC3_SYNC) or len(data) < 6:
         return None
-    length = _ac3_frame_length(data)
-    if not length or not (length == len(data) or data.startswith(_AC3_SYNC, length)):
+    version = data[5] >> 3
+    if version == _AC3_VERSION:
+        mime = "audio/ac3"
+        length = _ac3_frame_length(data)
+    elif version == _EAC3_VERSION:
+        mime = "audio/eac3"
+        length = 2 * ((data[2] & 0x07) << 8 | data[3]) + 2
+    else:
         return None
-    return "audio/eac3" if data[5] >> 3 == _EAC3_VERSION else "audio/ac3"
+    if length and (length == len(data) or data.startswith(_AC3_SYNC, length)):
+        return mime
+    return None
 
-
-# DjVu is a FORM container behind four more letters.  Its subtypes are DJVU for
-# a page, DJVM for a document, and DJVI for what pages share.
-_DJVU_SIGNATURE = b"AT&TFORM"
-_DJVU_SUBTYPE = b"DJV"
-_DJVU_SUBTYPE_OFFSET = 12
 
 # The headers zlib writes for its four groups of compression levels.  They
 # are also the start of text ("x^2"), so the data has to decompress.
 _ZLIB_HEADERS: tuple[bytes, ...] = (b"x\x01", b"x^", b"x\x9c", b"x\xda")
 _ZLIB_SCAN = 4096
-_ZLIB_MAX_OUTPUT = 65536
 # Random text can decompress without an error for a while.  Of 227,360 pieces
 # of text behind one of the headers, 16 got this far and none got to the end.
 _ZLIB_MIN_UNFINISHED = 128
@@ -766,7 +758,7 @@ def _is_zlib(data: bytes, non_text_ascii: bytes) -> bool:
     """
     stream = zlib.decompressobj()
     try:
-        stream.decompress(data[:_ZLIB_SCAN], _ZLIB_MAX_OUTPUT)
+        stream.decompress(data[:_ZLIB_SCAN])
     except zlib.error:
         return False
     if stream.eof:
@@ -778,13 +770,12 @@ def _is_zlib(data: bytes, non_text_ascii: bytes) -> bool:
 
 def _classify_checked_format(data: bytes, non_text_ascii: bytes) -> str | None:
     """Name a format whose signature is too short or too common to trust alone."""
-    if data[0] == 0xFF:
-        return "audio/aac" if _is_aac(data, non_text_ascii) else None
-    if data.startswith(_ZLIB_HEADERS):
-        return "application/zlib" if _is_zlib(data, non_text_ascii) else None
-    if data.startswith(_DJVU_SIGNATURE):
-        is_djvu = data.startswith(_DJVU_SUBTYPE, _DJVU_SUBTYPE_OFFSET)
-        return "image/vnd.djvu" if is_djvu else None
+    if data[0] == 0xFF and _is_mp3(data, non_text_ascii):
+        return "audio/mpeg"
+    if _is_aac(data, non_text_ascii):
+        return "audio/aac"
+    if data.startswith(_ZLIB_HEADERS) and _is_zlib(data, non_text_ascii):
+        return "application/zlib"
     return _classify_ac3(data)
 
 
@@ -934,9 +925,10 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
     if _has_theora_stream(data):
         return _make_result("video/ogg")
 
-    # FORM container (AIFF) — same layout as RIFF
-    if data[:4] == b"FORM" and len(data) >= 12:
-        subtype = _FORM_SUBTYPES.get(data[8:12])
+    # FORM container (AIFF, DjVu) — same layout as RIFF
+    form = data[:16].removeprefix(_DJVU_PREFIX)
+    if form[:4] == b"FORM":
+        subtype = _FORM_SUBTYPES.get(form[8:12])
         if subtype is not None:
             return _make_result(subtype)
 
@@ -988,10 +980,8 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
                 return None
             return _make_result(mime)
 
-    # MP3 frames, for a file with no ID3 tag to match above
-    if data[0] == 0xFF and _is_mp3(data, non_text_ascii):
-        return _make_result("audio/mpeg")
-
+    # Audio with no tag to match above, and zlib — the first bytes are also
+    # text, so what follows them has to fit
     checked_mime = _classify_checked_format(data, non_text_ascii)
     if checked_mime is not None:
         return _make_result(checked_mime)
