@@ -1,7 +1,7 @@
 Supported MIME Types
 ====================
 
-chardet identifies **121 MIME types** across binary and text
+chardet identifies **126 MIME types** across binary and text
 content. Binary files are identified by magic number signatures;
 text files get MIME types from the detection pipeline stage that
 identified them, or default to ``text/plain``.
@@ -148,10 +148,18 @@ identified them, or default to ``text/plain``.
      - Magic (fd 37 7a 58 5a 00)
    * - ``application/zip``
      - Magic (50 4b 03 04)
+   * - ``application/zlib``
+     - Magic (78 01/5e/9c/da), and the data decompresses
    * - ``application/zstd``
      - Magic (28 b5 2f fd)
+   * - ``audio/aac``
+     - ADTS frame headers (ff f1/f9)
+   * - ``audio/ac3``
+     - Frame headers (0b 77, version 8)
    * - ``audio/aiff``
      - FORM subtype (AIFF)
+   * - ``audio/eac3``
+     - Frame headers (0b 77, version 16)
    * - ``audio/flac``
      - Magic (66 4c 61 43)
    * - ``audio/midi``
@@ -210,6 +218,8 @@ identified them, or default to ``text/plain``.
      - Magic (4d 4d 00 2a)
    * - ``image/vnd.adobe.photoshop``
      - Magic (38 42 50 53)
+   * - ``image/vnd.djvu``
+     - AT&TFORM subtype (DJVU, DJVM, DJVI)
    * - ``image/vnd.microsoft.icon``
      - Magic (00 00 01 00)
    * - ``image/vnd.ms-dds``

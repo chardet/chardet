@@ -55,26 +55,6 @@ _KNOWN_FAILURES: frozenset[str] = frozenset(
     }
 )
 
-# Binary files in formats chardet does not name yet.
-_KNOWN_BINARY_FAILURES: frozenset[str] = frozenset(
-    {
-        "binary/application/zlib/python_best.zlib",
-        "binary/application/zlib/python_default.zlib",
-        "binary/application/zlib/python_fast.zlib",
-        "binary/application/zlib/python_stored.zlib",
-        "binary/application/zlib/tika_text.zlib",
-        "binary/audio/aac/exiftool_tiny.aac",
-        "binary/audio/aac/ffmpeg_adts.aac",
-        "binary/audio/aac/tika_adts.aac",
-        "binary/audio/ac3/ffmpeg_tone.ac3",
-        "binary/audio/ac3/tika_tone.ac3",
-        "binary/audio/eac3/ffmpeg_tone.eac3",
-        "binary/audio/eac3/tika_tone.eac3",
-        "binary/image/vnd.djvu/exiftool_page.djvu",
-        "binary/image/vnd.djvu/tika_multi-page.djvu",
-    }
-)
-
 # Known failures when testing with era-filtered detection.
 # Some overlap with _KNOWN_FAILURES (hard files that fail either way),
 # some are unique (disambiguation is harder with fewer candidates),
@@ -140,7 +120,7 @@ def _make_params(
 
 @pytest.mark.parametrize(
     ("expected_encoding", "language", "test_file_path"),
-    _make_params(_KNOWN_FAILURES | _KNOWN_BINARY_FAILURES),
+    _make_params(_KNOWN_FAILURES),
 )
 def test_detect(
     expected_encoding: str | None, language: str | None, test_file_path: Path
@@ -180,7 +160,7 @@ def test_detect(
 
 @pytest.mark.parametrize(
     ("expected_encoding", "language", "test_file_path"),
-    _make_params(_KNOWN_ERA_FILTERED_FAILURES | _KNOWN_BINARY_FAILURES),
+    _make_params(_KNOWN_ERA_FILTERED_FAILURES),
 )
 def test_detect_era_filtered(
     expected_encoding: str | None, language: str | None, test_file_path: Path

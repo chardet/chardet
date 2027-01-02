@@ -88,9 +88,17 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (_JPEG2000 + b"jpx ", "JPEG 2000 ftyp brand (jpx)", "Images"),
     (_JPEG2000 + b"jpm ", "JPEG 2000 ftyp brand (jpm)", "Images"),
     (_JPEG2000 + b"mjp2", "JPEG 2000 ftyp brand (mjp2)", "Video"),
+    (b"AT&TFORM\x00\x00\x00\x00DJVU", "AT&TFORM subtype (DJVU, DJVM, DJVI)", "Images"),
     # Magic numbers - Audio/Video
     (b"ID3" + b"\x00" * 10, "Magic (49 44 33)", "Audio"),
     (b"MThd" + b"\x00" * 10, "Magic (4d 54 68 64)", "Audio"),
+    (bytes.fromhex("fff1508000fffc") * 2, "ADTS frame headers (ff f1/f9)", "Audio"),
+    (
+        bytes.fromhex("0b7700000040") + b"\x00" * 122,
+        "Frame headers (0b 77, version 8)",
+        "Audio",
+    ),
+    (bytes.fromhex("0b7700020080"), "Frame headers (0b 77, version 16)", "Audio"),
     (b"OggS" + b"\x00" * 10, "Magic (4f 67 67 53)", "Audio"),
     (
         b"OggS\x00\x02" + b"\x00" * 20 + b"\x01\x07\x80theora",
@@ -107,6 +115,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     # Magic numbers - Archives
     (b"PK\x03\x04" + b"\x00" * 26, "Magic (50 4b 03 04)", "Archives & Containers"),
+    (
+        bytes.fromhex("789c030000000001"),
+        "Magic (78 01/5e/9c/da), and the data decompresses",
+        "Archives & Containers",
+    ),
     (b"\x1f\x8b" + b"\x00" * 10, "Magic (1f 8b)", "Archives & Containers"),
     (b"BZh" + b"\x00" * 10, "Magic (42 5a 68)", "Archives & Containers"),
     (

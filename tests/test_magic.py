@@ -7,6 +7,7 @@ import plistlib
 import struct
 import tarfile
 import zipfile
+import zlib
 
 import pytest
 
@@ -111,6 +112,10 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (_JPEG2000 + b"mjp2" + b"\x00" * 8, "video/mj2"),
         # cut off before the brand
         (_JPEG2000, "image/jp2"),
+        # DjVu
+        (b"AT&TFORM\x00\x00\x03\x96DJVUINFO", "image/vnd.djvu"),
+        (b"AT&TFORM\x00\x00\x03\x96DJVMINFO", "image/vnd.djvu"),
+        (b"AT&TFORM\x00\x00\x03\x96DJVIINFO", "image/vnd.djvu"),
         # ftyp-based images (AVIF, HEIC)
         (b"\x00\x00\x00\x1cftyp" + b"avif" + b"\x00" * 16, "image/avif"),
         (b"\x00\x00\x00\x1cftyp" + b"heic" + b"\x00" * 16, "image/heic"),
@@ -492,18 +497,130 @@ def test_detect_magic_mp3_rejects_other_data(data: bytes) -> None:
     assert detect_magic(data) is None
 
 
+def _frames(header: str, length: int, count: int = 2) -> bytes:
+    """Repeat an audio frame that starts with *header*."""
+    return bytes.fromhex(header).ljust(length, b"\x00") * count
+
+
 @pytest.mark.parametrize(
-    "text",
+    ("header", "length", "mime"),
     [
-        "является обычным текстом на русском языке. Это простой текст.",
-        "явка обязательна",
+        # Written by FFmpeg: AAC, AC-3 at 44.1 kHz, and Enhanced AC-3
+        ("fff1504020fffc", 263, "audio/aac"),
+        ("0b77b92f4c40", 416, "audio/ac3"),
+        ("0b7700cf7287", 416, "audio/eac3"),
+        # MPEG-2 AAC
+        ("fff95080371ffc", 440, "audio/aac"),
+        # AC-3 at 48 kHz, at 32 kHz, and a 44.1 kHz frame with a padding word
+        ("0b77c59c1440", 768, "audio/ac3"),
+        ("0b77c59c9440", 1152, "audio/ac3"),
+        ("0b77b92f4d40", 418, "audio/ac3"),
     ],
 )
-def test_russian_text_that_reads_as_an_mp3_frame(text: str) -> None:
-    """The first letters of these are a valid frame header in Windows-1251."""
-    result = chardet.detect(text.encode("cp1251"))
-    assert result["encoding"] == "Windows-1251"
+def test_audio_frames(header: str, length: int, mime: str) -> None:
+    """Frames that line up name the format, and so does one whole frame."""
+    for count in (1, 2, 3):
+        result = detect_magic(_frames(header, length, count))
+        assert result is not None
+        assert result.mime_type == mime
+    # A second frame somewhere else, and a frame that is cut off
+    assert detect_magic(_frames(header, length + 2)) is None
+    assert detect_magic(_frames(header, length, 1)[:100]) is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        # AAC: too short, a reserved sample rate, and a second frame with
+        # another sample rate
+        bytes.fromhex("fff15040"),
+        _frames("fff1744020fffc", 263),
+        _frames("fff1504020fffc", 263, 1) + _frames("fff1584020fffc", 263, 1),
+        # AC-3: too short, a reserved sample rate, a reserved size, and a
+        # version nobody uses
+        bytes.fromhex("0b77c59c"),
+        _frames("0b77c59cd440", 768),
+        _frames("0b77c59c2640", 768),
+        _frames("0b77c59c1450", 768),
+    ],
+)
+def test_audio_frames_reject_other_data(data: bytes) -> None:
+    assert detect_magic(data) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "encoding"),
+    [
+        # An MP3 frame header in Windows-1251
+        (
+            "является обычным текстом на русском языке. Это простой текст.",
+            "Windows-1251",
+        ),
+        ("явка обязательна", "Windows-1251"),
+        # "яс" is an AAC sync word in Windows-1251, and the first character of
+        # the last two is the AC-3 one in UTF-16-LE.
+        ("ясно, что это обычный текст на русском языке.", "Windows-1251"),
+        ("看过这本书的人都说写得很好，我也想看。2026\n", "utf-16-le"),
+        ("看著臺北的夜景，心情就好了起來。2026\n", "utf-16-le"),
+    ],
+)
+def test_text_that_starts_like_an_audio_frame(text: str, encoding: str) -> None:
+    result = chardet.detect(text.encode(encoding))
+    assert result["encoding"] == encoding
     assert result["mime_type"] == "text/plain"
+
+
+def test_utf16_text_as_long_as_an_audio_frame() -> None:
+    """The second and third characters read as a frame size of 160 bytes."""
+    note = "看你老是加班到很晚，要注意休息。\nMeeting: 2026-01-01 12:00, room 204"
+    data = f"{note:79}\n".encode("utf-16-le")
+    assert len(data) == 160
+    assert chardet.detect(data)["encoding"] == "utf-16-le"
+
+
+@pytest.mark.parametrize("level", [1, 5, 6, 9])  # one for each header
+@pytest.mark.parametrize("size", [0, 20, 3000, 100_000])
+def test_zlib_stream(level: int, size: int) -> None:
+    """A whole stream, as in a loose Git object, or the start of a long one."""
+    text = "".join(
+        f"line {i} of a file that is {i * i % 97} long\n" for i in range(3000)
+    )
+    data = zlib.compress(text[:size].encode(), level)
+    assert chardet.detect(data) == {
+        "encoding": None,
+        "confidence": 1.0,
+        "language": None,
+        "mime_type": "application/zlib",
+    }
+
+
+def test_zlib_rejects_other_data() -> None:
+    whole = zlib.compress(b"a short line of text that compresses a little")
+    # A wrong checksum, and something after the stream, as in a disk image
+    assert detect_magic(whole[:-1] + bytes([whole[-1] ^ 1])) is None
+    assert detect_magic(whole + b"more data") is None
+    # A stream that ends where the check stops reading, and more data
+    stored = zlib.compress(b"\0" * 4085, 0)
+    assert len(stored) == 4096
+    assert detect_magic(stored + b"more data") is None
+    # Too little of a stream to tell
+    assert detect_magic(whole[:30]) is None
+
+
+def test_text_that_decompresses_is_not_zlib() -> None:
+    """Some text is valid compressed data for as long as it goes on."""
+    data = b"x^sp;" + b"&nbsp;" * 40
+    zlib.decompressobj().decompress(data)
+    assert chardet.detect(data)["encoding"] == "ascii"
+
+
+def test_small_zlib_stream_of_a_big_file() -> None:
+    """A whole stream counts however short it is for what it holds."""
+    data = zlib.compress(bytes(100_000))
+    assert len(data) < 128
+    assert chardet.detect(data)["mime_type"] == "application/zlib"
+    # More data after a stream that holds a lot
+    assert detect_magic(zlib.compress(bytes(1 << 20)) + b"koly" * 200) is None
 
 
 @pytest.mark.parametrize(("signature", "mime_type"), _MAGIC_NUMBERS)
@@ -595,6 +712,10 @@ def test_short_signature_with_other_controls(suffix: bytes) -> None:
         ("ARROW1 is the magic string of an Arrow file.\n", "ascii"),
         ("ARROW1 is the magic \u2014 see the Arrow docs for details.", "utf-8"),
         ("bplist00 opens a binary property list.\n", "ascii"),
+        ("x^2 + y^2 = z^2\n", "ascii"),
+        ("x^n\n", "ascii"),
+        ("x^2 is how you write a square. " * 30, "ascii"),
+        ("AT&TFORM 1099 is a tax document\n", "ascii"),
         ("bplist00 f\u00fcr Anf\u00e4nger, kurz erkl\u00e4rt.\n", "cp1252"),
         (
             "!<arch>\nis how an ar archive starts, explained at some length"
