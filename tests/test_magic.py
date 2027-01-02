@@ -137,6 +137,12 @@ def test_empty_zip_archive(comment: bytes) -> None:
         (b"Rar!\x1a\x07\x01\x00" + b"\x00" * 8, "application/vnd.rar"),
         (b"\x28\xb5\x2f\xfd" + b"\x00" * 8, "application/zstd"),
         (b"\x04\x22\x4d\x18\x68\x40\xdc" + b"\x00" * 8, "application/x-lz4"),
+        # Snappy framed format: stream identifier chunk, then an
+        # uncompressed chunk holding a single newline
+        (
+            b"\xff\x06\x00\x00sNaPpY\x01\x05\x00\x00\x00\x00\x00\x00\n",
+            "application/x-snappy-framed",
+        ),
         (b"MSCF" + b"\x00" * 8, "application/vnd.ms-cab-compressed"),
         (b"!<arch>\nlibx.o/         0           ", "application/x-archive"),
         (

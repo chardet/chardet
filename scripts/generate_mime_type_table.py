@@ -122,6 +122,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     (b"Rar!\x1a\x07\x00" + b"\x00" * 8, "Magic (52 61 72 21)", "Archives & Containers"),
     (b"\x28\xb5\x2f\xfd" + b"\x00" * 8, "Magic (28 b5 2f fd)", "Archives & Containers"),
     (b"\x04\x22\x4d\x18" + b"\x00" * 8, "Magic (04 22 4d 18)", "Archives & Containers"),
+    (
+        b"\xff\x06\x00\x00sNaPpY",
+        "Magic (ff 06 00 00 73 4e 61 50 70 59)",
+        "Archives & Containers",
+    ),
     (b"MSCF" + b"\x00" * 8, "Magic (4d 53 43 46)", "Archives & Containers"),
     (b"!<arch>\n" + b"\x00" * 8, "Magic (!<arch>)", "Archives & Containers"),
     (

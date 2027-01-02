@@ -134,6 +134,8 @@ identified them, or default to ``text/plain``.
      - Magic (3c b8 64 18 ca ef 9c 95)
    * - ``application/x-rpm``
      - Magic (ed ab ee db)
+   * - ``application/x-snappy-framed``
+     - Magic (ff 06 00 00 73 4e 61 50 70 59)
    * - ``application/x-sqlite3``
      - Magic (53 51 4c 69 74 65)
    * - ``application/x-tar``
