@@ -26,6 +26,7 @@ from chardet.pipeline.ascii import detect_ascii
 from chardet.pipeline.binary import is_binary
 from chardet.pipeline.bom import detect_bom
 from chardet.pipeline.escape import detect_escape_encoding
+from chardet.pipeline.kana import widen_kana
 from chardet.pipeline.language import fill_languages
 from chardet.pipeline.magic import (
     detect_magic,
@@ -164,6 +165,12 @@ _CJK_MIN_LEAD_DIVERSITY = 4
 # Very small files (e.g. 8 non-ASCII bytes) may genuinely have low
 # diversity even for real CJK text (e.g. repeated katakana).
 _CJK_DIVERSITY_MIN_NON_ASCII = 16
+# The encodings that write half-width katakana as single bytes.
+_SHIFT_JIS_ENCODINGS = frozenset({"cp932", "shift_jis_2004"})
+# What the score of widened katakana counts for against other encodings.  All
+# katakana share one lead byte in full width, so any row of them scores well,
+# while the scores of the others say that a model knows the very bytes.
+_KANA_WEIGHT = 0.5
 
 
 def _count_distinct_kana(data: bytes, enc: EncodingInfo) -> int:
@@ -289,6 +296,53 @@ def _score_structural_candidates(
             boosted.append(r)
     boosted.sort(key=lambda x: x.confidence, reverse=True)
     return boosted
+
+
+def _score_half_width_kana(
+    data: bytes,
+    valid_candidates: tuple[EncodingInfo, ...],
+    *,
+    full_ranking: bool = False,
+) -> list[DetectionResult]:
+    """Score the Shift_JIS candidates on text in half-width katakana.
+
+    Half-width katakana are single bytes in Shift_JIS, so the CJK gate sees
+    no multi-byte structure in them and the models do not know them.  If
+    *data* reads as such text, it is widened first and then gated and scored
+    like any other Japanese text.  Returns no results for all other data.
+    """
+    shift_jis = tuple(e for e in valid_candidates if e.name in _SHIFT_JIS_ENCODINGS)
+    if not shift_jis:
+        return []
+    window = scoring_window(data, _STAT_SCORE_MAX_BYTES)
+    non_ascii_count = len(window) - len(window.translate(None, HIGH_BYTES))
+    wide = widen_kana(window, non_ascii_count)
+    if wide is None:
+        return []
+    ctx = PipelineContext()
+    gated = _gate_cjk_candidates(wide, shift_jis, ctx)
+    return _score_structural_candidates(
+        wide,
+        [(enc.name, ctx.mb_scores[enc.name]) for enc in gated],
+        gated,
+        ctx,
+        full_ranking=full_ranking,
+    )
+
+
+def _merge_rankings(
+    results: list[DetectionResult], kana_results: list[DetectionResult]
+) -> list[DetectionResult]:
+    """Rank *kana_results* among *results*, in place of the same encodings there."""
+    if not kana_results:
+        return results
+    names = {r.encoding for r in kana_results}
+    merged = [r for r in results if r.encoding not in names]
+    for r in kana_results:
+        confidence = r.confidence * _KANA_WEIGHT
+        merged.append(DetectionResult(r.encoding, confidence, r.language, r.mime_type))
+    merged.sort(key=lambda r: r.confidence, reverse=True)
+    return merged
 
 
 def _with_default_mime(result: DetectionResult) -> DetectionResult:
@@ -473,11 +527,15 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
     if not valid_candidates:
         return _make_fallback_or_none(no_match_encoding, allowed, "no_match_encoding")
 
+    kana_results = _score_half_width_kana(
+        evidence, valid_candidates, full_ranking=full_ranking
+    )
+
     # Gate: eliminate CJK multi-byte candidates that lack genuine
     # multi-byte structure.  Cache structural scores for Stage 2b.
     valid_candidates = _gate_cjk_candidates(evidence, valid_candidates, ctx)
 
-    if not valid_candidates:
+    if not valid_candidates and not kana_results:
         return _make_fallback_or_none(no_match_encoding, allowed, "no_match_encoding")
 
     # Stage 2b: Structural probing for multi-byte encodings
@@ -504,6 +562,7 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
                 ctx,
                 full_ranking=full_ranking,
             )
+            results = _merge_rankings(results, kana_results)
             if results:
                 results = postprocess_results(
                     evidence, results, input_truncated=evidence_truncated
@@ -519,6 +578,7 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
     results = list(
         score_candidates(stat_data, tuple(valid_candidates), full_ranking=full_ranking)
     )
+    results = _merge_rankings(results, kana_results)
     if not results:
         return _make_fallback_or_none(no_match_encoding, allowed, "no_match_encoding")
 
