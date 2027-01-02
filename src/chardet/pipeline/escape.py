@@ -210,9 +210,14 @@ def _is_valid_utf7_b64(b64_bytes: bytes) -> bool:
     """
     n = len(b64_bytes)
     total_bits = n * 6
-    # Check that padding bits (trailing bits after last complete code unit)
-    # are zero.
+    # Check that padding bits (trailing bits after the last complete 16-bit
+    # code unit) fit within the final sextet (< 6 bits per RFC 2152) and are
+    # zero.  Six or more trailing bits mean at least one superfluous Base64
+    # character follows the last code unit, which utf-7 rejects even when the
+    # trailing character is 'A' (zero).
     padding_bits = total_bits % 16
+    if padding_bits >= 6:
+        return False
     if padding_bits > 0:
         last_val = _B64_DECODE[b64_bytes[-1]]
         # The low `padding_bits` of the last sextet must be zero
