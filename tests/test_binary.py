@@ -141,3 +141,11 @@ def test_backspaces_do_not_excuse_other_controls():
     """Other control bytes still indicate binary, and so does a stray BS."""
     assert is_binary(b"N\x08N\x01\x02 text " * 20)
     assert is_binary(b"\x01\x08\x01 text text " * 20)
+
+
+def test_trailing_ctrl_z_is_not_binary():
+    assert not is_binary(b"Hello world, DOS text.\r\n\x1a")
+
+
+def test_ctrl_z_only_is_binary():
+    assert is_binary(b"\x1a" * 8)

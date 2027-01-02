@@ -316,3 +316,21 @@ def test_detect_man_page_end_to_end():
     result = chardet.detect(page)
     assert result["encoding"] == "ascii"
     assert result["mime_type"] == "text/plain"
+
+
+def test_trailing_ctrl_z_is_end_of_file():
+    result = chardet.detect(b"Hello world, DOS text.\r\n\x1a")
+    assert result["encoding"] == "ascii"
+
+
+def test_trailing_ctrl_z_padding_is_end_of_file():
+    result = chardet.detect(b"Hello world, DOS text.\r\n" + b"\x1a" * 40)
+    assert result["encoding"] == "ascii"
+
+
+def test_ctrl_z_in_the_middle_is_not_end_of_file():
+    assert detect_ascii(b"Hello\x1aworld") is None
+
+
+def test_only_ctrl_z_is_not_ascii():
+    assert detect_ascii(b"\x1a\x1a") is None
