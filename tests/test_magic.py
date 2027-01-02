@@ -6,6 +6,7 @@ import plistlib
 import struct
 import tarfile
 import zipfile
+import zlib
 
 import pytest
 
@@ -491,6 +492,117 @@ def test_russian_text_that_reads_as_an_mp3_frame(text: str) -> None:
     result = chardet.detect(text.encode("cp1251"))
     assert result["encoding"] == "Windows-1251"
     assert result["mime_type"] == "text/plain"
+
+
+def _frames(header: str, length: int, count: int = 2) -> bytes:
+    """Repeat an audio frame that starts with *header*."""
+    return bytes.fromhex(header).ljust(length, b"\x00") * count
+
+
+@pytest.mark.parametrize(
+    ("header", "length", "mime"),
+    [
+        # Written by FFmpeg: AAC, AC-3 at 44.1 kHz, and Enhanced AC-3
+        ("fff1504020fffc", 263, "audio/aac"),
+        ("0b77b92f4c40", 416, "audio/ac3"),
+        ("0b7700cf7287", 416, "audio/eac3"),
+        # MPEG-2 AAC
+        ("fff95080371ffc", 440, "audio/aac"),
+        # AC-3 at 48 kHz, at 32 kHz, and a 44.1 kHz frame with a padding word
+        ("0b77c59c1440", 768, "audio/ac3"),
+        ("0b77c59c9440", 1152, "audio/ac3"),
+        ("0b77b92f4d40", 418, "audio/ac3"),
+    ],
+)
+def test_audio_frames(header: str, length: int, mime: str) -> None:
+    """Frames that line up name the format, and so does one whole frame."""
+    for count in (1, 2, 3):
+        result = detect_magic(_frames(header, length, count))
+        assert result is not None
+        assert result.mime_type == mime
+    # A second frame somewhere else, and a frame that is cut off
+    assert detect_magic(_frames(header, length + 2)) is None
+    assert detect_magic(_frames(header, length, 1)[:100]) is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        # AAC: too short, a reserved sample rate, and a second frame with
+        # another sample rate
+        bytes.fromhex("fff15040"),
+        _frames("fff1744020fffc", 263),
+        _frames("fff1504020fffc", 263, 1) + _frames("fff1584020fffc", 263, 1),
+        # AC-3: too short, a reserved sample rate, a reserved size, and a
+        # version nobody uses
+        bytes.fromhex("0b77c59c"),
+        _frames("0b77c59cd440", 768),
+        _frames("0b77c59c2640", 768),
+        _frames("0b77c59c1450", 768),
+    ],
+)
+def test_audio_frames_reject_other_data(data: bytes) -> None:
+    assert detect_magic(data) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "encoding"),
+    [
+        # "яс" is an AAC sync word in Windows-1251, and the first character of
+        # the last two is the AC-3 one in UTF-16-LE.
+        ("ясно, что это обычный текст на русском языке.", "Windows-1251"),
+        ("看过这本书的人都说写得很好，我也想看。2026\n", "utf-16-le"),
+        ("看著臺北的夜景，心情就好了起來。2026\n", "utf-16-le"),
+    ],
+)
+def test_text_that_starts_like_an_audio_frame(text: str, encoding: str) -> None:
+    result = chardet.detect(text.encode(encoding))
+    assert result["encoding"] == encoding
+    assert result["mime_type"] == "text/plain"
+
+
+@pytest.mark.parametrize("level", [0, 1, 6, 9])
+@pytest.mark.parametrize("size", [0, 20, 3000, 100_000])
+def test_zlib_stream(level: int, size: int) -> None:
+    """A whole stream, as in a loose Git object, or the start of a long one."""
+    text = "".join(
+        f"line {i} of a file that is {i * i % 97} long\n" for i in range(size)
+    )
+    data = zlib.compress(text[:size].encode(), level)
+    assert chardet.detect(data) == {
+        "encoding": None,
+        "confidence": 1.0,
+        "language": None,
+        "mime_type": "application/zlib",
+    }
+
+
+def test_zlib_rejects_other_data() -> None:
+    whole = zlib.compress(b"a short line of text that compresses a little")
+    # A wrong checksum, and something after the stream, as in a disk image
+    assert detect_magic(whole[:-1] + bytes([whole[-1] ^ 1])) is None
+    assert detect_magic(whole + b"more data") is None
+    # Too little of a stream to tell
+    assert detect_magic(whole[:30]) is None
+
+
+@pytest.mark.parametrize(
+    "text", ["x^2 + y^2 = z^2\n", "x^n\n", "x^2 is how you write a square. " * 30]
+)
+def test_text_that_starts_like_zlib(text: str) -> None:
+    assert detect_magic(text.encode()) is None
+    assert chardet.detect(text.encode())["encoding"] == "ascii"
+
+
+@pytest.mark.parametrize("subtype", [b"DJVU", b"DJVM", b"DJVI"])
+def test_djvu(subtype: bytes) -> None:
+    result = detect_magic(b"AT&TFORM\x00\x00\x03\x96" + subtype + b"INFO")
+    assert result is not None
+    assert result.mime_type == "image/vnd.djvu"
+
+
+def test_text_that_starts_like_djvu() -> None:
+    assert detect_magic(b"AT&TFORM 1099 is a tax document\n") is None
 
 
 @pytest.mark.parametrize(("signature", "mime_type"), _MAGIC_NUMBERS)
