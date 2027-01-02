@@ -68,6 +68,9 @@ _MAGIC_NUMBERS: tuple[tuple[bytes, str], ...] = (
     # file header exists for the subtype scan below to find.
     (b"PK\x05\x06", "application/zip"),
     (b"\x04\x22\x4d\x18", "application/x-lz4"),
+    # Snappy framed format: the stream identifier chunk, which every
+    # framed stream (such as a .sz file) starts with
+    (b"\xff\x06\x00\x00sNaPpY", "application/x-snappy-framed"),
     # Cabinet: the reserved field after the letters is always zero
     (b"MSCF\x00\x00\x00\x00", "application/vnd.ms-cab-compressed"),
     # A Debian package is an ar archive whose first member is "debian-binary"
