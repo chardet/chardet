@@ -32,6 +32,10 @@ order:
    too if they come within the first 8 characters, or if it also holds
    control characters: that is a zero-filled binary field, as in the header
    of a pickle.
+   So is one where letters from unrelated scripts sit next to each other,
+   like a Thai letter beside a Han one, or where more than 5% of the
+   characters are unassigned or private. The bytes of a small binary file
+   decode that way, while real text changes script between words.
    A small image or archive can have the same null pattern, so data that
    starts with one of the signatures in step 4 is reported as that file
    type instead.

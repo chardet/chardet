@@ -12,13 +12,14 @@ annotations.
 
 import functools
 
-from chardet._unicode_scripts import BMP_SCRIPT_RUNS, SCRIPTS
+from chardet._unicode_scripts import SCRIPTS
 from chardet._utils import (
     EVIDENCE_CAP_BYTES,
     count_deleted,
     decodes_without_error,
 )
 from chardet.pipeline import DETERMINISTIC_CONFIDENCE, DetectionResult
+from chardet.pipeline.scripts import script_sets
 
 # Byte values legal inside an HZ-GB-2312 ``~{...~}`` region.
 _HZ_GB_BYTES: bytes = bytes(range(0x21, 0x7F))
@@ -82,63 +83,6 @@ _B64_DECODE: dict[int, int] = {c: i for i, c in enumerate(_B64_CHARS)}
 # base64 stream rather than a UTF-7 shift.
 _EMBEDDED_B64_RUN: int = 4
 
-# Scripts that are written together, from UTS #39: the augmented script
-# sets of section 5.1 (Han with kana is Japanese, Han with Bopomofo is
-# Chinese, Han with Hangul is Korean), plus Latin in each of the three,
-# which is what the Highly Restrictive level of section 5.2 allows.
-# East Asian text is full of Latin, and its fullwidth letters have to be
-# shifted.  Each script joins the named sets beside its own, so a run of
-# Han and Hiragana still shares one.
-_AUGMENTED_SCRIPT_SETS: dict[str, tuple[str, ...]] = {
-    "Latin": ("Hanb", "Jpan", "Kore"),
-    "Han": ("Hanb", "Jpan", "Kore"),
-    "Bopomofo": ("Hanb",),
-    "Hiragana": ("Jpan",),
-    "Katakana": ("Jpan",),
-    "Hangul": ("Kore",),
-}
-
-# Scripts every script is written with: punctuation, digits, symbols, and
-# combining marks.
-_SHARED_SCRIPTS: frozenset[str] = frozenset({"Common", "Inherited"})
-
-
-@functools.cache
-def _script_sets() -> tuple[bytes, tuple[int, ...]]:
-    """Build the lookup the single-script check reads.
-
-    Returns the script index of each UTF-16 code unit, and for each script
-    index the script sets it belongs to as a bit mask.  Units that carry
-    no script evidence get the mask of a shared script: ASCII, which
-    UTF-7 may encode inside a run of any script, and surrogates, whose
-    pairing ``_is_valid_utf7_b64`` checks itself.  ``Unknown`` (unassigned,
-    private use, noncharacters) gets no set at all.
-    """
-    virtual: dict[str, int] = {}
-    for names in _AUGMENTED_SCRIPT_SETS.values():
-        for name in names:
-            virtual.setdefault(name, len(SCRIPTS) + len(virtual))
-    masks: list[int] = []
-    for i, name in enumerate(SCRIPTS):
-        if name == "Unknown":
-            masks.append(0)
-        elif name in _SHARED_SCRIPTS:
-            masks.append(-1)
-        else:
-            mask = 1 << i
-            for extra in _AUGMENTED_SCRIPT_SETS.get(name, ()):
-                mask |= 1 << virtual[extra]
-            masks.append(mask)
-    shared = SCRIPTS.index("Common")
-    units = bytearray(0x10000)
-    for j, (first, script) in enumerate(BMP_SCRIPT_RUNS):
-        end = BMP_SCRIPT_RUNS[j + 1][0] if j + 1 < len(BMP_SCRIPT_RUNS) else 0x10000
-        units[first:end] = bytes([script]) * (end - first)
-    units[0x00:0x80] = bytes([shared]) * 0x80
-    units[0xD800:0xE000] = bytes([shared]) * 0x800
-    return bytes(units), tuple(masks)
-
-
 # The bytes of an email local part: RFC 5322 ``atext`` and the dot.
 _EMAIL_LOCAL: frozenset[int] = frozenset(
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
@@ -195,7 +139,7 @@ def _is_valid_utf7_b64(b64_bytes: bytes) -> bool:
     3. Decode to valid UTF-16BE — no lone surrogates.
     4. Decode to text that shares a script.  Each code unit's Unicode
        Script property is looked up, and the run must have one script set
-       in common (see ``_script_sets``): Cyrillic with punctuation and
+       in common (see ``script_sets``): Cyrillic with punctuation and
        digits passes, Han with kana passes, Han with Georgian does not,
        and neither does any run holding an unassigned or private-use code
        point.  Accidental ASCII decodes to code units scattered across the
@@ -239,7 +183,7 @@ def _is_valid_utf7_b64(b64_bytes: bytes) -> bool:
             raw[out_idx] = (bit_buf >> bit_count) & 0xFF
             bit_buf &= (1 << bit_count) - 1
             out_idx += 1
-    unit_scripts, script_masks = _script_sets()
+    unit_scripts, script_masks = script_sets()
     shared_sets = -1
     prev_high = False
     for i in range(0, num_bytes - 1, 2):
@@ -410,7 +354,7 @@ def _plausible_lone_unit(unit: int) -> bool:
     """
     if unit < 0x80:
         return False
-    unit_scripts, _ = _script_sets()
+    unit_scripts, _ = script_sets()
     recommended, large = _lone_unit_scripts()
     script = unit_scripts[unit]
     if not recommended[script]:

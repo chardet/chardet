@@ -1053,3 +1053,95 @@ def test_gap_of_nulls_near_control_characters_is_binary(encoding: str) -> None:
     line = "ひらがなとカタカナの文章です。"
     data = (line * 3 + "\0" * 4 + line + "\x02" + line).encode(encoding)
     assert detect_utf1632_patterns(data) is None
+
+
+# Whole files and file starts that decode as UTF-16, each from the test data.
+_SCATTERED_BINARIES: dict[str, bytes] = {
+    "zlib": (
+        b"x\x9c\x0bI-.QHQ\xcf\xccKI\xadH,\xc9\xcc\xcfSHIU\x08\xa9(\xe1\xca())"
+        b"\xb0\xd2\xd7//\xd7K,HL\xceH\xd5\xcb/J\xe7\x02\x00\x95\x1c\x10\x9f"
+    ),
+    "JPEG XL": (
+        b"\xff\n\x00\x10\x10T\xee\xad\xa2\x08\x08\x04\x01\x00(\x00K\x12\xc5\x82"
+        b"\x85\x14\x17\x0cx>"
+    ),
+    "AAC": b"\xff\xf1P\x80\x03\xff\xfc\xde\x04\x00Lavc57.107.100\x00B \x08\xc1\x188",
+    "DjVu": (
+        b"AT&TFORM\x00\x00\x00MDJVMDIRM\x00\x00\x00A\x01\x00\x08\xff\xffn\xbf\x8a2"
+        b"\xf6\xda\xeb\x04\x06\xc6u\xa5\x96\x03\x84\xd7Q*T\x18\xbb1\x94'\xb3JM\x07"
+        b"\xd5g\x1a(Z\xd6B\xde\x89\x88\xb1\x16\x8b\x9d\xe6$/\xb3\xa6\x05\xb3\nk\x1f"
+        b"\xc0G\xa9\xdb\xef\x1c\xbdZ"
+    ),
+}
+
+
+@pytest.mark.parametrize("name", _SCATTERED_BINARIES)
+def test_scattered_scripts_are_not_utf16(name: str) -> None:
+    """Bytes that decode to letters from unrelated scripts are binary."""
+    data = _SCATTERED_BINARIES[name]
+    assert detect_utf1632_patterns(data) is None
+    assert chardet.detect(data)["encoding"] is None
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+@pytest.mark.parametrize("separator", ["\n", ", ", " / ", "|", "\u3000"])
+def test_list_in_many_scripts_is_utf16(separator: str, encoding: str) -> None:
+    """A language menu changes script between words, not within them."""
+    names = [
+        "English",
+        "Русский",
+        "中文",
+        "日本語",
+        "العربية",
+        "ไทย",
+        "한국어",
+        "Ελληνικά",
+    ]
+    data = separator.join(names).encode(encoding)
+    assert chardet.detect(data)["encoding"] == encoding
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "한국어・தமிழ்・Việt",
+        "မြန်မာ|فارسی|Русский",
+        # Scripts that are written together
+        "東京タワーへGO、カラオケBOXとTシャツ",
+        "한국어와漢字와English를섞어쓴글",
+    ],
+)
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_scattered_reading_loses_to_the_other_byte_order(
+    text: str, encoding: str
+) -> None:
+    """The wrong byte order reads as scattered scripts, so it cannot win."""
+    assert chardet.detect(text.encode(encoding))["encoding"] == encoding
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_few_unknown_characters_are_still_utf16(encoding: str) -> None:
+    """Text can hold an icon-font character, but not many."""
+    line = "Settings \ue713 and more text about them. "
+    assert chardet.detect(line.encode(encoding))["encoding"] == encoding
+    many = line * 4 + "\ue713" * 10
+    assert detect_utf1632_patterns(many.encode(encoding)) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Café\u0e44\u0e17\u0e22",
+        "R = \u0661\u0660Ω ",
+        "電圧ΔV=5",
+        "抵抗10\u2126です",  # the ohm sign, not a capital omega
+        "平均μと分散σ2\n",
+        "λ은 파장이다\n",
+    ],
+)
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_short_text_that_runs_scripts_together_is_utf16(
+    text: str, encoding: str
+) -> None:
+    """A name without a space, a unit, and the letters of a formula."""
+    assert chardet.detect(text.encode(encoding))["encoding"] == encoding

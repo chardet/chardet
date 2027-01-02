@@ -55,8 +55,7 @@ _KNOWN_FAILURES: frozenset[str] = frozenset(
     }
 )
 
-# Binary files in formats chardet does not name yet, and a tiny JPEG XL file
-# that reads as UTF-16 text.
+# Binary files in formats chardet does not name yet.
 _KNOWN_BINARY_FAILURES: frozenset[str] = frozenset(
     {
         "binary/application/zlib/python_best.zlib",
@@ -71,7 +70,6 @@ _KNOWN_BINARY_FAILURES: frozenset[str] = frozenset(
         "binary/audio/ac3/tika_tone.ac3",
         "binary/audio/eac3/ffmpeg_tone.eac3",
         "binary/audio/eac3/tika_tone.eac3",
-        "binary/image/jxl/file-type_tiny.jxl",
         "binary/image/vnd.djvu/exiftool_page.djvu",
         "binary/image/vnd.djvu/tika_multi-page.djvu",
     }
