@@ -146,6 +146,11 @@ _KNOWN_FORMATS: list[tuple[bytes, str, str]] = [
     ),
     # Magic numbers - Documents & Data
     (
+        b"SIMPLE  =                    T".ljust(80) + b"BITPIX  = ",
+        "FITS header (SIMPLE and BITPIX)",
+        "Documents & Data",
+    ),
+    (
         b"\x00" * 128 + b"DICM\x02\x00\x00\x00UL\x04\x00\xc4\x00\x00\x00",
         "DICM at offset 128",
         "Documents & Data",

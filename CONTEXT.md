@@ -128,7 +128,7 @@ Postprocess rank correction targeting Tajik Cyrillic, where statistical scoring 
 The language-detection strategy in `pipeline/language.py`: (1) single-language encodings map directly to a language, (2) multi-language encodings pick the best-matching **BigramProfile**, (3) Unicode encodings (UTF-8/16/32) decode-then-score against byte-level bigram profiles.
 
 **CJK gating**:
-The filter applied between byte-validity and structural probing that drops CJK candidates lacking genuine multi-byte structure. Prevents false CJK matches on single-byte data.
+The filter applied between byte-validity and structural probing that drops CJK candidates lacking genuine multi-byte structure. Prevents false CJK matches on single-byte data. Half-width katakana are single bytes in Shift_JIS, so data spelled like them is gated and scored in full width (`pipeline/kana.py`).
 
 ### Public-API outputs
 
