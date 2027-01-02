@@ -224,6 +224,15 @@ def test_empty_zip_archive(comment: bytes) -> None:
         ),
         (b"ARROW1" + b"\x00" * 8, "application/vnd.apache.arrow.file"),
         (b"PAR1" + b"\x00" * 8, "application/vnd.apache.parquet"),
+        # Apache Avro object container: magic, a one-entry metadata map
+        # holding the schema, the sync marker, and one block with "hi"
+        (
+            b'Obj\x01\x02\x16avro.schema\x10"string"\x00'
+            + b"\x00" * 16
+            + b"\x02\x06\x04hi"
+            + b"\x00" * 16,
+            "application/avro",
+        ),
         # TZif, versions 1 and 2
         (b"TZif" + b"\x00" * 20 + b"\x00\x00\x00\x01", "application/tzif"),
         (b"TZif2" + b"\x00" * 19 + b"\x00\x00\x00\x04", "application/tzif"),
