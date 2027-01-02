@@ -400,7 +400,7 @@ def _run_pipeline_core(  # noqa: PLR0913, PLR0915
         # ASCII is valid UTF-8 too.
         if bom_result.encoding == "utf-8-sig":
             magic = detect_magic(data)
-            if magic is not None:
+            if magic is not None and magic.mime_type == "application/pdf":
                 return [magic]
         return [
             DetectionResult(

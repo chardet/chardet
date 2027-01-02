@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import codecs
 import gzip
 import io
 import plistlib
@@ -724,6 +725,18 @@ def test_text_near_a_signature_stays_text(text: bytes) -> None:
     """Text that holds part of one of these signatures is still ASCII."""
     assert detect_magic(text) is None
     assert chardet.detect(text)["encoding"] == "ascii"
+
+
+def test_file_list_separated_by_nulls_is_not_quicktime() -> None:
+    """The null after a three-letter name is where a size ends."""
+    data = b"foo\0mdat_reader_test.c\0" + b"a_much_longer_file_name.c\0" * 4
+    assert chardet.detect(data)["encoding"] == "ascii"
+
+
+def test_utf8_bom_only_yields_to_a_pdf() -> None:
+    """Other signatures do not have to be at the start, so text can hold them."""
+    data = codecs.BOM_UTF8 + b"a" * 254 + b"ustar is an archive format.\n"
+    assert chardet.detect(data)["encoding"] == "UTF-8-SIG"
 
 
 def test_detect_magic_ftyp_ascii_prefix_rejected() -> None:

@@ -463,8 +463,9 @@ _FTYP_3GPP2_BRANDS: frozenset[bytes] = frozenset({b"3g2a", b"3g2b", b"3g2c"})
 _FTYP_QUICKTIME_BRANDS: frozenset[bytes] = frozenset({b"qt  "})
 
 # QuickTime files older than the ftyp box start with the movie's index or
-# with its data.  The size in bytes 0-3 has a control character in it, which
-# text with one of these words at offset 4 ("new_mdat.bin") does not.
+# with its data.  The size in bytes 0-3 starts with a control character.  Text
+# with one of these words at offset 4 does not, unless it is a color code:
+# "new_mdat.bin", or "foo" and "mdat.c" in a list separated by nulls.
 _QUICKTIME_ATOMS: frozenset[bytes] = frozenset({b"moov", b"mdat"})
 
 # Old Mac TrueType fonts start with "true", which is also a word.
@@ -852,7 +853,11 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         box_size = int.from_bytes(data[:4], "big")
         if 8 <= box_size <= max(len(data), _FTYP_MAX_TRUNCATED_BOX_SIZE):
             return _make_result(_classify_ftyp(data))
-    elif box_type in _QUICKTIME_ATOMS and _has_binary_header(data[:4], non_text_ascii):
+    elif (
+        box_type in _QUICKTIME_ATOMS
+        and data[0] < 0x20
+        and _has_binary_header(data[:4], non_text_ascii)
+    ):
         return _make_result("video/quicktime")
 
     # EBML container — the DocType separates Matroska from WebM
