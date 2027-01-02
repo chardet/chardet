@@ -125,6 +125,31 @@ def test_empty_multidimensional_buffer_preserves_state(shape: tuple[int, int]):
     assert not detector._input_truncated
 
 
+@pytest.mark.parametrize("shape", [(2, 0), (0, 2)])
+def test_empty_multidimensional_buffer_after_done_is_not_a_truncation(
+    shape: tuple[int, int],
+):
+    data = b"\xff\xfe\x00\x00A\x00"
+    detector = UniversalDetector(max_bytes=len(data))
+    detector.feed(data)
+    assert detector.done
+    rows, columns = shape
+    chunk = memoryview(((ctypes.c_ubyte * columns) * rows)())
+    detector.feed(chunk)  # ty: ignore[invalid-argument-type]
+    assert detector._input_truncated is False
+    result = detector.close()
+    assert result["encoding"] == "UTF-16"
+    assert data.decode(result["encoding"]) == "\x00A"
+
+
+def test_nonempty_multidimensional_buffer_after_done_marks_truncation():
+    detector = UniversalDetector(max_bytes=4)
+    detector.feed(b"abcd")
+    assert detector.done
+    detector.feed(memoryview(b"efgh").cast("B", (2, 2)))  # ty: ignore[invalid-argument-type]
+    assert detector._input_truncated is True
+
+
 def test_contiguous_buffer_exactly_fills_max_bytes():
     detector = UniversalDetector(max_bytes=4)
     detector.feed(memoryview(b"abcd").cast("H"))  # ty: ignore[invalid-argument-type]
