@@ -55,8 +55,8 @@ _KNOWN_FAILURES: frozenset[str] = frozenset(
     }
 )
 
-# Binary files in formats chardet does not name yet.  Eight of these, the JPEG
-# XL one included, are so small that they also read as UTF-16 text.
+# Binary files in formats chardet does not name yet, and a tiny JPEG XL file
+# that reads as UTF-16 text.
 _KNOWN_BINARY_FAILURES: frozenset[str] = frozenset(
     {
         "binary/application/zlib/python_best.zlib",

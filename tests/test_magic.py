@@ -723,14 +723,6 @@ def test_text_near_a_signature_stays_text(text: bytes) -> None:
     assert chardet.detect(text)["encoding"] == "ascii"
 
 
-def test_tar_member_named_like_a_quicktime_atom() -> None:
-    """A TAR starts with a file name, which can hold "mdat" at offset 4."""
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w") as archive:
-        archive.addfile(tarfile.TarInfo("new_mdat.bin"))
-    assert chardet.detect(buffer.getvalue())["mime_type"] == "application/x-tar"
-
-
 def test_detect_magic_ftyp_ascii_prefix_rejected() -> None:
     """ASCII characters in bytes 0-3 produce box_size >> len(data)."""
     # "abcd" = 0x61626364 = ~1.6 billion, far exceeding the 16-byte input
@@ -902,6 +894,7 @@ def test_detect_magic_bm_tar_member_is_tar(name: bytes) -> None:
         "icns/app.icns",
         "GGUF-notes.txt",
         "DDS |",  # name padding supplies the zero bytes of the DDS header size
+        "new_mdat.bin",  # an old QuickTime file has "mdat" at offset 4 too
     ],
 )
 @pytest.mark.parametrize("archive_format", [tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT])

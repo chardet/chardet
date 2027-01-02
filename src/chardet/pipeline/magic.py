@@ -470,8 +470,8 @@ _QUICKTIME_ATOMS: frozenset[bytes] = frozenset({b"moov", b"mdat"})
 # Old Mac TrueType fonts start with "true", which is also a word.
 _MAC_TRUETYPE_SIGNATURE = b"true"
 
-# What a program can write before a PDF's header.  PDF readers skip it.
-_PDF_LEADING_BYTES = b"\t\n\f\r \xef"
+# How much of the data to search for a PDF's header after a BOM or white
+# space, which PDF readers skip.
 _PDF_HEADER_SCAN = 1024
 
 # Java class file vs Mach-O fat binary — both start with \xca\xfe\xba\xbe.
@@ -725,6 +725,8 @@ def _is_late_pdf(data: bytes) -> bool:
     """Return whether *data* is a PDF behind a UTF-8 BOM or white space.
 
     The whole header line has to match, because text can quote a header too.
+    A PDF behind a BOM only gets here if it is not valid UTF-8, since the BOM
+    stage comes first.
     """
     header = data[:_PDF_HEADER_SCAN].removeprefix(codecs.BOM_UTF8).lstrip()
     return (
@@ -965,10 +967,12 @@ def _detect_magic(data: bytes, non_text_ascii: bytes) -> DetectionResult | None:
         if dib_size in _BMP_DIB_HEADER_SIZES:
             return _make_result("image/bmp")
 
+    # TrueType from old Macs — "true" is a word, so check the table count
     if _is_mac_truetype(data):
         return _make_result("font/ttf")
 
-    if data[0] in _PDF_LEADING_BYTES and _is_late_pdf(data):
+    # PDF — after a BOM or white space, where the table above does not look
+    if _is_late_pdf(data):
         return _make_result("application/pdf")
 
     # Blender — the signature alone matches text, so check the whole
