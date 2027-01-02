@@ -330,3 +330,7 @@ def test_trailing_ctrl_z_padding_is_end_of_file():
 
 def test_ctrl_z_in_the_middle_is_not_end_of_file():
     assert detect_ascii(b"Hello\x1aworld") is None
+
+
+def test_only_ctrl_z_is_not_ascii():
+    assert detect_ascii(b"\x1a\x1a") is None
