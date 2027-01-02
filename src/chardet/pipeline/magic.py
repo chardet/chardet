@@ -757,7 +757,8 @@ def _is_zlib(data: bytes, non_text_ascii: bytes) -> bool:
     """Return whether *data* is a zlib stream, or the start of one.
 
     A stream that ends has passed its checksum.  Nothing may follow it: an
-    Apple disk image starts with a whole stream too.
+    Apple disk image starts with a whole stream too.  One that does not end in
+    the first 4 KB is taken at its word, so the work has a limit.
     """
     stream = zlib.decompressobj()
     try:

@@ -586,8 +586,19 @@ def test_zlib_rejects_other_data() -> None:
     # A wrong checksum, and something after the stream, as in a disk image
     assert detect_magic(whole[:-1] + bytes([whole[-1] ^ 1])) is None
     assert detect_magic(whole + b"more data") is None
+    # A stream that ends where the check stops reading, and more data
+    stored = zlib.compress(b"\0" * 4085, 0)
+    assert len(stored) == 4096
+    assert detect_magic(stored + b"more data") is None
     # Too little of a stream to tell
     assert detect_magic(whole[:30]) is None
+
+
+def test_text_that_decompresses_is_not_zlib() -> None:
+    """Some text is valid compressed data for as long as it goes on."""
+    data = b"x^sp;" + b"&nbsp;" * 40
+    zlib.decompressobj().decompress(data)
+    assert chardet.detect(data)["encoding"] == "ascii"
 
 
 def test_small_zlib_stream_of_a_big_file() -> None:
