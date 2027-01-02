@@ -565,7 +565,7 @@ def test_utf16_text_as_long_as_an_audio_frame() -> None:
     assert chardet.detect(data)["encoding"] == "utf-16-le"
 
 
-@pytest.mark.parametrize("level", [0, 1, 6, 9])
+@pytest.mark.parametrize("level", [1, 5, 6, 9])  # one for each header
 @pytest.mark.parametrize("size", [0, 20, 3000, 100_000])
 def test_zlib_stream(level: int, size: int) -> None:
     """A whole stream, as in a loose Git object, or the start of a long one."""
